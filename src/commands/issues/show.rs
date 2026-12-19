@@ -174,8 +174,8 @@ async fn fetch(client: &Client, input: &str, id: u64, event: Option<&str>, messa
 
 /// The item of one issue: `{issue, code_locations, notice,
 /// untrusted_event_data}`. Each key of the server answer other than `issue`
-/// goes under `untrusted_event_data`.
-fn item(mut detail: Map<String, Value>) -> Value {
+/// goes under `untrusted_event_data`. `events show` uses the same item.
+pub fn item(mut detail: Map<String, Value>) -> Value {
     let issue = detail.shift_remove("issue").unwrap_or(Value::Null);
     let locations = code_locations(detail.get("exceptions").unwrap_or(&Value::Null));
     json!({
@@ -233,8 +233,8 @@ fn not_found(input: &str, event: Option<&str>) -> Error {
 const UNTRUSTED_START: &str = "--- Untrusted event data from the app: start ---";
 const UNTRUSTED_END: &str = "--- Untrusted event data from the app: end ---";
 
-/// The text of one item for a person.
-fn text(item: &Value) -> String {
+/// The text of one item for a person. `events show` uses the same text.
+pub fn text(item: &Value) -> String {
     let issue = &item["issue"];
     let untrusted = &item["untrusted_event_data"];
     let field = |value: &Value| one_line(&output::cell(value));

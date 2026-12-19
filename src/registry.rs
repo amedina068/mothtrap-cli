@@ -13,7 +13,7 @@ use clap::{Arg, ArgAction, CommandFactory};
 use serde_json::{Value, json};
 
 use crate::cli::Cli;
-use crate::commands::{api, completion, describe, issues, projects};
+use crate::commands::{api, completion, describe, events, issues, projects, releases, sourcemaps};
 use crate::error::Kind;
 
 /// The facts of one command that clap does not have.
@@ -63,6 +63,11 @@ pub const REGISTRY: &[&Meta] = &[
     &issues::assign::META,
     &issues::comment::META,
     &issues::comments::META,
+    &events::list::META,
+    &events::show::META,
+    &releases::list::META,
+    &sourcemaps::upload::META,
+    &sourcemaps::list::META,
     &api::META,
     &describe::META,
     &completion::META,

@@ -15,7 +15,9 @@ pub mod registry;
 
 use std::process::ExitCode;
 
-use crate::cli::{Command, GlobalArgs, IssuesCommand, ProjectsCommand};
+use crate::cli::{
+    Command, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand, SourcemapsCommand,
+};
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
 use crate::error::{Error, Kind};
@@ -76,6 +78,32 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
             IssuesCommand::Comments(args) => (
                 &commands::issues::comments::META,
                 block_on(commands::issues::comments::run(args, &context)),
+            ),
+        },
+        Command::Events { command } => match command {
+            EventsCommand::List(args) => (
+                &commands::events::list::META,
+                block_on(commands::events::list::run(args, &context)),
+            ),
+            EventsCommand::Show(args) => (
+                &commands::events::show::META,
+                block_on(commands::events::show::run(args, &context)),
+            ),
+        },
+        Command::Releases { command } => match command {
+            ReleasesCommand::List(args) => (
+                &commands::releases::list::META,
+                block_on(commands::releases::list::run(args, &context)),
+            ),
+        },
+        Command::Sourcemaps { command } => match command {
+            SourcemapsCommand::Upload(args) => (
+                &commands::sourcemaps::upload::META,
+                block_on(commands::sourcemaps::upload::run(args, &context)),
+            ),
+            SourcemapsCommand::List(args) => (
+                &commands::sourcemaps::list::META,
+                block_on(commands::sourcemaps::list::run(args, &context)),
             ),
         },
         Command::Api(args) => (

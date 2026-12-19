@@ -321,6 +321,12 @@ impl Error {
                 with_server_text("The change conflicts with the server state (HTTP 409).", server_message),
                 "Read the current state of the record, then decide.",
             ),
+            413 => Self::new(
+                Kind::Validation,
+                "The server refused the request because it is too large (HTTP 413).",
+                "Send less data in one request. A web server or proxy in front of Mothtrap can have a lower body limit than Mothtrap.",
+            )
+            .with_code("request_too_large"),
             422 => validation(server_message, body.get("errors")),
             429 => Self::rate_limited(1, None),
             500..=599 => Self::new(
@@ -459,6 +465,7 @@ mod tests {
             (403, "", Kind::RoleTooLow),
             (404, "", Kind::NotFound),
             (409, "", Kind::Conflict),
+            (413, "<html>413 Request Entity Too Large</html>", Kind::Validation),
             (422, r#"{"message":"Bad.","errors":{"a":["Bad."]}}"#, Kind::Validation),
             (429, "", Kind::RateLimited),
             (500, "", Kind::Server),

@@ -1,0 +1,10 @@
+---
+source: src/commands/sourcemaps/upload.rs
+expression: "text(&args(false), &files, &groups, &report)"
+---
+Release shop@2.4.1: 2 of 3 maps uploaded (3 maps in 2 groups, 3.0 MiB).
+Group 1: ~/, 2 maps, 2.1 KiB, uploaded
+  dist/app.js.map -> ~/app.js.map (90 B, deleted)
+  dist/vendor.js.map -> ~/vendor.js.map (2.0 KiB, deleted)
+Group 2: ~/chunks/, 1 map, 3.0 MiB, failed
+  dist/chunks/lazy.js.map -> ~/chunks/lazy.js.map (3.0 MiB)

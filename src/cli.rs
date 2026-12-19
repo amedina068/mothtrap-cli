@@ -5,6 +5,8 @@ use clap::{ArgAction, Args, Parser, Subcommand};
 use crate::commands::api::ApiArgs;
 use crate::commands::completion::CompletionArgs;
 use crate::commands::describe::CommandsArgs;
+use crate::commands::events::list::ListArgs as EventsListArgs;
+use crate::commands::events::show::ShowArgs as EventsShowArgs;
 use crate::commands::issues::assign::AssignArgs;
 use crate::commands::issues::comment::CommentArgs;
 use crate::commands::issues::comments::CommentsArgs;
@@ -15,6 +17,9 @@ use crate::commands::issues::show::ShowArgs as IssuesShowArgs;
 use crate::commands::issues::unresolve::UnresolveArgs;
 use crate::commands::projects::list::ListArgs;
 use crate::commands::projects::show::ShowArgs;
+use crate::commands::releases::list::ListArgs as ReleasesListArgs;
+use crate::commands::sourcemaps::list::ListArgs as SourcemapsListArgs;
+use crate::commands::sourcemaps::upload::UploadArgs;
 use crate::config::Secret;
 
 // The binary handles the version flag. Clap does not print it, because all
@@ -103,6 +108,24 @@ pub enum Command {
         command: IssuesCommand,
     },
 
+    /// List the events of an issue, or show one event with its stack trace and code locations.
+    Events {
+        #[command(subcommand)]
+        command: EventsCommand,
+    },
+
+    /// List the releases of a project.
+    Releases {
+        #[command(subcommand)]
+        command: ReleasesCommand,
+    },
+
+    /// Upload the source maps of a release from CI, or list the stored maps of a release.
+    Sourcemaps {
+        #[command(subcommand)]
+        command: SourcemapsCommand,
+    },
+
     /// Call any /api/v1 route with the token. The data is the answer body.
     Api(ApiArgs),
 
@@ -149,4 +172,31 @@ pub enum IssuesCommand {
 
     /// List the comments of an issue, oldest first.
     Comments(CommentsArgs),
+}
+
+/// The commands of `mothtrap events`.
+#[derive(Debug, Subcommand)]
+pub enum EventsCommand {
+    /// List the stored events of an issue, newest first.
+    List(EventsListArgs),
+
+    /// Show one event of the project by its id, with its issue, the stack trace and the code locations.
+    Show(EventsShowArgs),
+}
+
+/// The commands of `mothtrap releases`.
+#[derive(Debug, Subcommand)]
+pub enum ReleasesCommand {
+    /// List the releases of the project, newest first, with their counts of events and new issues.
+    List(ReleasesListArgs),
+}
+
+/// The commands of `mothtrap sourcemaps`.
+#[derive(Debug, Subcommand)]
+pub enum SourcemapsCommand {
+    /// Check the source maps on this computer, then upload them to a release in groups of 20 files and 48 MiB.
+    Upload(UploadArgs),
+
+    /// List the stored source maps of a release.
+    List(SourcemapsListArgs),
 }

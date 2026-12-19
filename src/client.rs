@@ -13,7 +13,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, RETRY_AFTER};
-use reqwest::{Method, StatusCode, Url};
+use reqwest::multipart::Form;
+use reqwest::{Method, RequestBuilder, StatusCode, Url};
 use serde_json::{Value, json};
 
 use crate::config::Secret;
@@ -157,17 +158,45 @@ impl Client {
 
     async fn send_url(&self, method: Method, url: Url, path: &str, body: Option<&Value>) -> Result<Response, Error> {
         let body = body.map(|value| value.to_string().into_bytes());
+        self.send_with(method, url, path, async |request: RequestBuilder| {
+            Ok(match &body {
+                Some(body) => request.header(CONTENT_TYPE, "application/json").body(body.clone()),
+                None => request,
+            })
+        })
+        .await
+    }
+
+    /// Sends a `multipart/form-data` POST to `path` under `/api/v1`. `form`
+    /// makes a new form for each try, because a form that streams files from
+    /// the disk cannot be sent two times.
+    pub async fn send_form(&self, path: &str, form: impl AsyncFn() -> Result<Form, Error>) -> Result<Response, Error> {
+        let path = api_path(path)?;
+        let url = self.url(&path)?;
+        self.send_with(Method::POST, url, &path, async |request: RequestBuilder| {
+            Ok(request.multipart(form().await?))
+        })
+        .await
+    }
+
+    /// Sends one request, and again after a `429`. `prepare` adds the body
+    /// to the request of each try.
+    async fn send_with(
+        &self,
+        method: Method,
+        url: Url,
+        path: &str,
+        prepare: impl AsyncFn(RequestBuilder) -> Result<RequestBuilder, Error>,
+    ) -> Result<Response, Error> {
         let mut tries = 0;
         loop {
             tries += 1;
-            let mut request = self
+            let request = self
                 .http
                 .request(method.clone(), url.clone())
                 .bearer_auth(self.token.expose())
                 .header(ACCEPT, "application/json");
-            if let Some(body) = &body {
-                request = request.header(CONTENT_TYPE, "application/json").body(body.clone());
-            }
+            let request = prepare(request).await?;
             self.messages.detail(&format!("> {method} {url}"));
             self.messages.detail("> authorization: Bearer [redacted]");
 

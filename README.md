@@ -20,6 +20,11 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | `mothtrap issues assign <ID>... --to <USER_ID\|me\|none>` | Set or remove the assignee. `me` needs server v0.7.0 or later. |
 | `mothtrap issues comment <ID> --body <TEXT\|->` | Add a comment as the user of the token. `--body -` reads the text from stdin. Each call adds a new comment. |
 | `mothtrap issues comments <ID>` | List the comments of an issue, oldest first. |
+| `mothtrap events list <ISSUE_ID>` | List the stored events of an issue, newest first. Pages work as in `projects list`. |
+| `mothtrap events show <EVENT_ID>` | Show one event of the project, with its issue, the stack trace and `code_locations`. |
+| `mothtrap releases list` | List the releases of the project, newest first. Pages work as in `projects list`. |
+| `mothtrap sourcemaps upload <DIR\|FILE>... --release <VERSION>` | Check the source maps on this computer, then upload them in groups. Add `--url-prefix`, `--dry-run` and `--delete-after`. |
+| `mothtrap sourcemaps list --release <VERSION>` | List the stored source maps of a release. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -36,6 +41,9 @@ mothtrap issues list --project shop --level error --sort events --limit 10
 mothtrap issues show MOTH-123 --fields id,title,code_locations
 mothtrap issues resolve MOTH-123 MOTH-124 --in-release shop@2.4.1
 git log -1 --format=%B | mothtrap issues comment MOTH-123 --body -
+mothtrap events list MOTH-123 --limit 5
+mothtrap releases list --project shop
+mothtrap sourcemaps upload public/build/assets --release "$(git rev-parse HEAD)" --url-prefix '~/build/assets/' --delete-after
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
 mothtrap commands --json
@@ -103,6 +111,50 @@ The server does not tell when a change changes nothing, for example a resolve of
 
 These commands do not ask questions. If stdin is a terminal and prompts are off, `issues comment --body -` stops with exit code 2.
 
+### Events and releases
+
+`events list` takes an issue id or a short id, as `issues show` does. The server has no filter on this route. `data` is `{items, next_cursor}`. Each event has `event_id`, `issue_id`, `received_at`, `occurred_at`, `environment`, `release`, `level`, `platform`, `user_id` and `payload_size`.
+
+`events show` takes the event id that the SDK sent, with or without hyphens. It needs the project, as `issues list` does. `data` is `{issue, code_locations, notice, untrusted_event_data}`, the same item as `issues show`. Thus the event text is under `untrusted_event_data`, and the text output puts it between two marker lines.
+
+`releases list` has no filter on server v0.6.0, only the pages. `data` is `{items, next_cursor}`. Each release has `id`, `version`, `created_at`, `first_event`, `last_event`, `events`, `new_issues` and `last_deploy`.
+
+### Source maps
+
+`sourcemaps upload` sends the source maps of a JavaScript build to a release. Use it after the build and before the deploy. The token needs the `releases:write` ability.
+
+```sh
+vite build   # with build.sourcemap: 'hidden'
+mothtrap sourcemaps upload public/build/assets \
+  --release "$(git rev-parse HEAD)" --url-prefix '~/build/assets/' --project 3 --delete-after
+```
+
+The CLI does these steps:
+
+1. It finds the maps. A folder gives each `.map` file under it. A `.map` file is a map. Another file is a JS file: its map is `<file>.map`, or the local file of its `sourceMappingURL` comment.
+2. It matches each map to its JS file. The server matches a map to the URL of the map name without `.map`. Thus `app.js.map` matches `app.js`. If a JS file names a map with another name, the CLI sends the map as `<JS file>.map`. If the CLI finds no JS file, it writes a warning and sends the map with its own name.
+3. It checks each map with the parser of the server (the `sourcemap` crate 9.3) and the rules of the server: version 3, a `debugId` that is a UUID, and a valid name. If one map fails, the CLI stops with exit code 20 and sends nothing. `errors` has one item for each bad map.
+4. It puts the maps in groups. A group has at most 20 maps and 48 MiB, because the server takes at most 20 files and 50 MiB in one request. A map in a subfolder gets the subfolder in its `url_prefix`, because the server keeps only the file name of each map. Thus each subfolder is a different group.
+5. It sends one request for each group. It reads each map as a stream from the disk.
+
+The name of each map is `--url-prefix` and the file name, for example `~/build/assets/app-3f9c.js.map`. The default prefix is `~/`, which matches each host. A map larger than 48 MiB stops the command with exit code 20.
+
+- `--dry-run` checks the maps and prints the groups, the files and the sizes. It sends nothing and deletes nothing. It needs no URL and no token.
+- `--delete-after` deletes the `.map` files of a group only after the server stores the group (HTTP 201). The JS files stay. The maps of a failed group stay.
+
+`data` is `{release, dry_run, files, groups}`:
+
+- `release` is `{id, version}`. `id` is null for a dry run, or when no group worked.
+- Each file has `path`, `js_file`, `name`, `source_file`, `size`, `group`, `status`, `deleted` and `map` (the stored map from the server).
+- Each group has `group`, `url_prefix`, `files`, `bytes`, `status` and `error`.
+- `status` is `planned`, `uploaded`, `failed` or `not_sent`.
+
+A `422` or a `413` of one group does not stop the next groups. Another error, for example a rejected token, stops them, and they get `not_sent`. If a group fails, `ok` is false, and the exit code is the code of the first error.
+
+A `413` exits 20 with the code `request_too_large`. It usually comes from a web server or a proxy in front of Mothtrap with a body limit under 50 MiB. Set the limit to 50 MiB, for example `client_max_body_size 50m;` in nginx.
+
+`sourcemaps list --release <VERSION>` finds the id of the release in the release list, then lists its maps. `data` is `{release, items, next_cursor}`. An unknown version exits 21, with `mothtrap releases list` in `next`.
+
 ### Global flags
 
 | Flag | Purpose |
@@ -160,9 +212,6 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 | Group | Commands | Purpose |
 |---|---|---|
 | `auth` | `login`, `status`, `logout` | Store, show and remove the API token of an instance. |
-| `events` | `list`, `show` | Read the events of an issue. |
-| `releases` | `list` | List the releases of a project. |
-| `sourcemaps` | `upload`, `list` | Upload source maps for a release from CI. |
 | `deploys` | `new` | Record a deploy from CI. |
 | `skills` | `list`, `read`, `install`, `status`, `uninstall` | Show the embedded agent skills, or write them to agent folders. |
 | `mcp` | `connect` | Print or write the MCP config for Claude Code, Codex and Cursor. |
