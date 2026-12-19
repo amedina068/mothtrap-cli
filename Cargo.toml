@@ -82,9 +82,13 @@ clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"
 # The REST client. The TLS choice of the server: rustls with the OS trust
 # store, and ring as the crypto provider (no aws-lc C build).
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# `multipart` and `stream` send the source maps as a stream from the disk.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "multipart", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
+# The local check of the source maps: the parser and the version of the server
+# (`ingest-core`). The license is BSD-3-Clause (deny.toml allows it).
+sourcemap = { version = "9.3", default-features = false }
 # preserve_order keeps the key order of the envelope and of the server answers.
 serde_json = { version = "1", features = ["preserve_order"] }
 # One thread: the CLI sends one request at a time. `time` gives the 429 wait.

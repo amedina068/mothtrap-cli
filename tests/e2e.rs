@@ -535,6 +535,8 @@ fn issues_list_and_show_against_the_real_server() {
     assert_eq!(envelope["errors"][0]["code"], "issue_not_found");
 
     issue_writes_against_the_real_server(&server, id, &short_id);
+    events_and_releases_against_the_real_server(&server, id, &short_id);
+    sourcemaps_against_the_real_server(&server);
 }
 
 /// The write commands of slice C6 on the issue of the issues test.
@@ -678,4 +680,155 @@ fn issue_writes_against_the_real_server(server: &Server, id: u64, short_id: &str
         let data = ok_data(&assign_me, "client.issues.assign");
         assert_eq!(data["items"][0]["assignee"]["id"], user_id, "{data}");
     }
+}
+
+/// The read commands of slice C7 on the issue of the issues test.
+fn events_and_releases_against_the_real_server(server: &Server, id: u64, short_id: &str) {
+    let slug = server.project_slug.as_str();
+
+    // releases list: the event of the issue made the release.
+    let releases = ok_data(
+        &server
+            .cli()
+            .args(["releases", "list", "--project", slug, "--all"])
+            .run_blocking(),
+        "client.releases.list",
+    );
+    let release = releases["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|release| release["version"] == "e2e@1.0.0")
+        .unwrap_or_else(|| panic!("no release e2e@1.0.0: {releases}"));
+    assert!(release["id"].is_u64(), "{release}");
+    assert!(
+        release["events"].as_u64().is_some_and(|events| events >= 1),
+        "{release}"
+    );
+
+    // events list by short id, then events show of the first event.
+    let events = ok_data(
+        &server
+            .cli()
+            .args(["events", "list", short_id, "--limit", "1"])
+            .run_blocking(),
+        "client.events.list",
+    );
+    let event = &events["items"][0];
+    assert_eq!(event["issue_id"], id, "{events}");
+    assert_eq!(event["environment"], "e2e");
+    let event_id = event["event_id"].as_str().expect("an event id").to_owned();
+
+    let shown = ok_data(
+        &server
+            .cli()
+            .args(["events", "show", &event_id, "--project", slug])
+            .run_blocking(),
+        "client.events.show",
+    );
+    assert_eq!(shown["issue"]["id"], id);
+    let locations = shown["code_locations"].as_array().expect("code_locations");
+    assert_eq!(locations.len(), 1, "only the in-app frame: {locations:?}");
+    assert_eq!(locations[0]["filename"], APP_FILE);
+    assert_eq!(locations[0]["lineno"], 42);
+    assert!(shown["notice"].is_string(), "{shown}");
+    assert_eq!(shown["untrusted_event_data"]["event"]["event_id"], event_id.as_str());
+
+    let missing = server
+        .cli()
+        .args([
+            "events",
+            "show",
+            "00000000-0000-4000-8000-000000000000",
+            "--project",
+            slug,
+        ])
+        .run_blocking();
+    assert_eq!(missing.code, Some(21), "{missing:?}");
+    assert_eq!(missing.json()["errors"][0]["code"], "event_not_found");
+}
+
+/// `sourcemaps upload` and `sourcemaps list` of slice C7.
+fn sourcemaps_against_the_real_server(server: &Server) {
+    let slug = server.project_slug.as_str();
+    let build = tempfile::TempDir::new().expect("a temp dir");
+    let assets = build.path().join("assets");
+    std::fs::create_dir_all(&assets).expect("the assets folder");
+    std::fs::write(assets.join("app-3f9c.js"), "function a(){throw new Error(\"x\")}a();\n").expect("the JS file");
+    std::fs::write(
+        assets.join("app-3f9c.js.map"),
+        r#"{"version":3,"file":"app-3f9c.js","sources":["../src/app.ts"],"names":[],"mappings":"AAAA"}"#,
+    )
+    .expect("the map");
+    let assets_arg = assets.display().to_string();
+
+    let uploaded = ok_data(
+        &server
+            .cli()
+            .args([
+                "sourcemaps",
+                "upload",
+                &assets_arg,
+                "--release",
+                "e2e@1.0.0",
+                "--url-prefix",
+                "~/assets/",
+                "--project",
+                slug,
+                "--delete-after",
+            ])
+            .run_blocking(),
+        "client.sourcemaps.upload",
+    );
+    assert_eq!(uploaded["release"]["version"], "e2e@1.0.0", "{uploaded}");
+    assert!(uploaded["release"]["id"].is_u64(), "{uploaded}");
+    let file = &uploaded["files"][0];
+    assert_eq!(file["status"], "uploaded");
+    assert_eq!(file["name"], "~/assets/app-3f9c.js.map");
+    assert_eq!(file["map"]["source_file"], "~/assets/app-3f9c.js");
+    assert_eq!(file["deleted"], true);
+    assert!(
+        !assets.join("app-3f9c.js.map").exists(),
+        "--delete-after removes the map"
+    );
+    assert!(assets.join("app-3f9c.js").exists(), "the JS file stays");
+
+    let list = |release: &str| {
+        server
+            .cli()
+            .args(["sourcemaps", "list", "--release", release, "--project", slug])
+            .run_blocking()
+    };
+    let listed = ok_data(&list("e2e@1.0.0"), "client.sourcemaps.list");
+    let names: Vec<&str> = listed["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|map| map["name"].as_str())
+        .collect();
+    assert_eq!(names, ["~/assets/app-3f9c.js.map"]);
+    let unknown = list("e2e@9.9.9");
+    assert_eq!(unknown.code, Some(21), "{unknown:?}");
+    assert_eq!(unknown.json()["errors"][0]["code"], "release_not_found");
+
+    // A broken map fails on this computer. The URL has no server, so exit
+    // 20 and not 31 shows that the CLI sent no request.
+    std::fs::write(assets.join("broken.js.map"), "{not a map").expect("the broken map");
+    let broken = Cli::new()
+        .env("MOTHTRAP_URL", "http://127.0.0.1:9")
+        .env("MOTHTRAP_TOKEN", &server.token)
+        .args([
+            "sourcemaps",
+            "upload",
+            &assets_arg,
+            "--release",
+            "e2e@1.0.0",
+            "--project",
+            &server.project_id.to_string(),
+        ])
+        .run_blocking();
+    assert_eq!(broken.code, Some(20), "{broken:?}");
+    assert_eq!(broken.json()["errors"][0]["code"], "invalid_source_maps");
+    let after = ok_data(&list("e2e@1.0.0"), "client.sourcemaps.list");
+    assert_eq!(after["items"].as_array().map(Vec::len), Some(1), "{after}");
 }

@@ -1,0 +1,9 @@
+---
+source: src/commands/releases/list.rs
+expression: "text(&data, &[])"
+---
+ID  VERSION     EVENTS  NEW ISSUES  LAST EVENT            CREATED
+8   shop@2.4.1  17      2           2026-12-19T08:30:00Z  2026-12-18T09:00:00Z
+7   shop@2.4.0  0       0           -                     2026-12-17T09:00:00Z
+
+More releases exist. Add --cursor c2 to the same command, or add --all.

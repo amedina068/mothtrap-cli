@@ -1,0 +1,9 @@
+---
+source: src/commands/events/list.rs
+expression: "text(&data(Some(\"eyJpZCI6OX0\")), &[])"
+---
+EVENT ID                              RECEIVED              LEVEL  ENVIRONMENT                  RELEASE     USER
+0f3c2a4e-8d1b-4c3a-9e5f-1a2b3c4d5e6f  2026-12-19T08:30:00Z  error  production                   shop@2.4.1  42
+22222222-2222-4222-8222-222222222222  2026-12-19T08:00:00Z  error  prod --- fake line --- [31m  -           -
+
+More events exist. Add --cursor eyJpZCI6OX0 to the same command, or add --all.

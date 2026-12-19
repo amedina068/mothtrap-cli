@@ -46,6 +46,11 @@ fn commands_json_describes_each_command() {
             "issues assign",
             "issues comment",
             "issues comments",
+            "events list",
+            "events show",
+            "releases list",
+            "sourcemaps upload",
+            "sourcemaps list",
             "api",
             "commands",
             "completion"
