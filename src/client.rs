@@ -345,6 +345,38 @@ pub fn api_path(input: &str) -> Result<String, Error> {
     Ok(format!("/{path}"))
 }
 
+/// The path with a query of `pairs` in the form encoding. No pairs gives the
+/// path as it is. A key can repeat, for example `level[]`.
+pub fn with_query(path: &str, pairs: &[(&str, &str)]) -> String {
+    if pairs.is_empty() {
+        return path.to_owned();
+    }
+    let query: Vec<String> = pairs
+        .iter()
+        .map(|(key, value)| format!("{}={}", form_encode(key), form_encode(value)))
+        .collect();
+    format!("{path}?{}", query.join("&"))
+}
+
+/// The `application/x-www-form-urlencoded` form of a text: a space is `+`,
+/// and each byte other than a letter, a digit or `*-._` is `%XX`.
+fn form_encode(text: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => encoded.push(char::from(byte)),
+            b' ' => encoded.push('+'),
+            other => {
+                encoded.push('%');
+                encoded.push(char::from(HEX[usize::from(other >> 4)]));
+                encoded.push(char::from(HEX[usize::from(other & 0x0F)]));
+            }
+        }
+    }
+    encoded
+}
+
 /// Checks the instance URL and removes the trailing slash.
 fn base_url(url: &str) -> Result<String, Error> {
     let invalid = |reason: &str| {
@@ -496,6 +528,22 @@ mod tests {
         set_query(&mut url, "cursor", "new");
 
         assert_eq!(url.query(), Some("status=all&cursor=new"));
+    }
+
+    #[test]
+    fn with_query_encodes_each_pair_as_a_form() {
+        assert_eq!(with_query("/issues/1", &[]), "/issues/1");
+        assert_eq!(
+            with_query(
+                "/x",
+                &[
+                    ("level[]", "error"),
+                    ("query", "card declined & more"),
+                    ("tag", "a:b/é")
+                ]
+            ),
+            "/x?level%5B%5D=error&query=card+declined+%26+more&tag=a%3Ab%2F%C3%A9"
+        );
     }
 
     #[test]

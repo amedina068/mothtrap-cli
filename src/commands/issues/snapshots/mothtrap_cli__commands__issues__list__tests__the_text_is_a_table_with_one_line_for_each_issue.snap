@@ -1,0 +1,7 @@
+---
+source: src/commands/issues/list.rs
+expression: "text(&data(None), &[])"
+---
+ID       STATUS      LEVEL    EVENTS  USERS  LAST SEEN             TITLE
+MOTH-12  unresolved  error    7       2      2026-12-19T08:30:00Z  RuntimeException: Card declined
+MOTH-9   muted       warning  1204    0      2026-12-18T22:01:00Z  TypeError: x is undefined at line 2 [31m

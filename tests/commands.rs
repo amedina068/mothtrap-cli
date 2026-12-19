@@ -35,7 +35,15 @@ fn commands_json_describes_each_command() {
 
     assert_eq!(
         names,
-        ["projects list", "projects show", "api", "commands", "completion"]
+        [
+            "projects list",
+            "projects show",
+            "issues list",
+            "issues show",
+            "api",
+            "commands",
+            "completion"
+        ]
     );
     for command in commands {
         let name = command["name"].as_str().expect("a name");

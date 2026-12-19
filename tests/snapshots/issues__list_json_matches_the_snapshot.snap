@@ -1,0 +1,38 @@
+---
+source: tests/issues.rs
+expression: "serde_json::to_string_pretty(&run.json()).expect(\"JSON\")"
+---
+{
+  "ok": true,
+  "command": "client.issues.list",
+  "schema": 1,
+  "data": {
+    "items": [
+      {
+        "id": 12,
+        "short_id": "MOTH-12",
+        "project_id": 3,
+        "title": "RuntimeException: Card declined",
+        "culprit": "App\\Http\\Controllers\\CheckoutController::store",
+        "level": "error",
+        "platform": "php",
+        "status": "unresolved",
+        "is_regression": false,
+        "regressed_at": null,
+        "resolved_at": null,
+        "resolved_in_release": null,
+        "resolved_in_next_release": false,
+        "muted_until": null,
+        "first_seen": "2026-12-18T09:00:00Z",
+        "first_release": "shop@2.4.0",
+        "last_release": "shop@2.4.1",
+        "assignee": null,
+        "last_seen": "2026-12-19T08:30:00Z",
+        "times_seen": 7,
+        "users_seen": 2
+      }
+    ],
+    "next_cursor": "c2"
+  },
+  "errors": []
+}

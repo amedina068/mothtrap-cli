@@ -5,6 +5,8 @@ use clap::{ArgAction, Args, Parser, Subcommand};
 use crate::commands::api::ApiArgs;
 use crate::commands::completion::CompletionArgs;
 use crate::commands::describe::CommandsArgs;
+use crate::commands::issues::list::ListArgs as IssuesListArgs;
+use crate::commands::issues::show::ShowArgs as IssuesShowArgs;
 use crate::commands::projects::list::ListArgs;
 use crate::commands::projects::show::ShowArgs;
 use crate::config::Secret;
@@ -22,6 +24,7 @@ use crate::config::Secret;
 Examples:
   mothtrap commands --json
   mothtrap projects list
+  mothtrap issues list --project shop
   mothtrap api GET /projects
   MOTHTRAP_URL=https://errors.example.com mothtrap api GET /projects/1/issues --paginate"
 )]
@@ -52,6 +55,10 @@ pub struct GlobalArgs {
     /// The API token. Env: MOTHTRAP_TOKEN. Prefer the env, because other users can see a flag in the process list.
     #[arg(long, global = true, value_name = "TOKEN")]
     pub token: Option<Secret>,
+
+    /// The id or the slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads "project" in .mothtrap.json.
+    #[arg(long, global = true, value_name = "ID|SLUG")]
+    pub project: Option<String>,
 
     /// Write one JSON envelope to stdout. This is the default when stdout is not a terminal.
     #[arg(long, global = true)]
@@ -84,6 +91,12 @@ pub enum Command {
         command: ProjectsCommand,
     },
 
+    /// List the issues of a project, or show issues with their latest event.
+    Issues {
+        #[command(subcommand)]
+        command: IssuesCommand,
+    },
+
     /// Call any /api/v1 route with the token. The data is the answer body.
     Api(ApiArgs),
 
@@ -102,4 +115,14 @@ pub enum ProjectsCommand {
 
     /// Show one project by id or slug, with its connection values and masked keys.
     Show(ShowArgs),
+}
+
+/// The commands of `mothtrap issues`.
+#[derive(Debug, Subcommand)]
+pub enum IssuesCommand {
+    /// List the issues of the project, with the filters of the dashboard.
+    List(IssuesListArgs),
+
+    /// Show one or more issues by id or short id, with the latest event, the stack trace and the code locations.
+    Show(IssuesShowArgs),
 }
