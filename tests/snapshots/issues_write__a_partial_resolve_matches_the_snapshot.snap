@@ -1,0 +1,34 @@
+---
+source: tests/issues_write.rs
+expression: "serde_json::to_string_pretty(&run.json()).expect(\"JSON\")"
+---
+{
+  "ok": false,
+  "command": "client.issues.resolve",
+  "schema": 1,
+  "data": {
+    "items": [
+      {
+        "id": 12,
+        "short_id": "MOTH-12",
+        "ok": true,
+        "status": "resolved",
+        "resolved_in_release": "shop@2.4.1",
+        "resolved_in_next_release": false
+      },
+      {
+        "id": 99,
+        "ok": false,
+        "error": "issue_not_found"
+      }
+    ]
+  },
+  "errors": [
+    {
+      "code": "issue_not_found",
+      "message": "No issue that the token can see has the id MOTH-99 (HTTP 404).",
+      "fix": "Check the id. An issue of another organization also gives 404.",
+      "next": null
+    }
+  ]
+}

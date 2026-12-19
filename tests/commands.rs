@@ -40,6 +40,12 @@ fn commands_json_describes_each_command() {
             "projects show",
             "issues list",
             "issues show",
+            "issues resolve",
+            "issues unresolve",
+            "issues mute",
+            "issues assign",
+            "issues comment",
+            "issues comments",
             "api",
             "commands",
             "completion"

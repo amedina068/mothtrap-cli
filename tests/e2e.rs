@@ -533,4 +533,149 @@ fn issues_list_and_show_against_the_real_server() {
     assert_eq!(envelope["ok"], false);
     assert_eq!(envelope["data"]["items"][0]["issue"]["id"], id);
     assert_eq!(envelope["errors"][0]["code"], "issue_not_found");
+
+    issue_writes_against_the_real_server(&server, id, &short_id);
+}
+
+/// The write commands of slice C6 on the issue of the issues test.
+fn issue_writes_against_the_real_server(server: &Server, id: u64, short_id: &str) {
+    let slug = server.project_slug.as_str();
+    let count = |status: &str| {
+        let data = ok_data(
+            &server
+                .cli()
+                .args(["issues", "list", "--project", slug, "--status", status])
+                .run_blocking(),
+            "client.issues.list",
+        );
+        data["items"].as_array().map(Vec::len).unwrap_or_default()
+    };
+
+    // resolve in a release, then once more: no change is still exit 0.
+    for _ in 0..2 {
+        let data = ok_data(
+            &server
+                .cli()
+                .args(["issues", "resolve", short_id, "--in-release", "e2e@1.0.0"])
+                .run_blocking(),
+            "client.issues.resolve",
+        );
+        let item = &data["items"][0];
+        assert_eq!(item["id"], id);
+        assert_eq!(item["ok"], true);
+        assert_eq!(item["status"], "resolved");
+        assert_eq!(item["resolved_in_release"], "e2e@1.0.0");
+    }
+    assert_eq!(count("resolved"), 1);
+    let next = ok_data(
+        &server
+            .cli()
+            .args(["issues", "resolve", &id.to_string(), "--next-release"])
+            .run_blocking(),
+        "client.issues.resolve",
+    );
+    assert_eq!(next["items"][0]["resolved_in_next_release"], true, "{next}");
+    assert_eq!(next["items"][0]["resolved_in_release"], "e2e@1.0.0", "{next}");
+
+    // unresolve.
+    let data = ok_data(
+        &server.cli().args(["issues", "unresolve", short_id]).run_blocking(),
+        "client.issues.unresolve",
+    );
+    assert_eq!(data["items"][0]["status"], "unresolved");
+    assert_eq!(count("unresolved"), 1);
+
+    // mute for a duration, then a time in the past gets 422.
+    let data = ok_data(
+        &server
+            .cli()
+            .args(["issues", "mute", short_id, "--for", "1h"])
+            .run_blocking(),
+        "client.issues.mute",
+    );
+    assert_eq!(data["items"][0]["status"], "muted");
+    assert!(data["items"][0]["muted_until"].is_string(), "{data}");
+    assert_eq!(count("muted"), 1);
+    let past = server
+        .cli()
+        .args(["issues", "mute", short_id, "--until", "2020-01-01T00:00:00Z"])
+        .run_blocking();
+    assert_eq!(past.code, Some(20), "{past:?}");
+    let data = ok_data(
+        &server.cli().args(["issues", "mute", short_id]).run_blocking(),
+        "client.issues.mute",
+    );
+    assert_eq!(data["items"][0]["muted_until"], Value::Null, "muted until an unresolve");
+
+    // A batch with a missing issue keeps the result of each id.
+    let batch = server
+        .cli()
+        .args(["issues", "unresolve", short_id, "MOTH-999999"])
+        .run_blocking();
+    assert_eq!(batch.code, Some(21), "{batch:?}");
+    let envelope = batch.json();
+    assert_eq!(envelope["ok"], false);
+    assert_eq!(envelope["data"]["items"][0]["status"], "unresolved");
+    assert_eq!(
+        envelope["data"]["items"][1],
+        json!({"id": 999_999, "ok": false, "error": "issue_not_found"})
+    );
+
+    // comment from the flag and from stdin, then comments lists both.
+    let first = ok_data(
+        &server
+            .cli()
+            .args(["issues", "comment", short_id, "--body", "E2E: first comment."])
+            .run_blocking(),
+        "client.issues.comment",
+    );
+    assert!(first["comment"]["id"].is_u64(), "{first}");
+    assert_eq!(first["comment"]["body"], "E2E: first comment.");
+    assert_eq!(first["comment"]["user"]["name"], "QA");
+    let second = ok_data(
+        &server
+            .cli()
+            .args(["issues", "comment", &id.to_string(), "--body", "-"])
+            .stdin("E2E: the cause.\nE2E: the fix.\n")
+            .run_blocking(),
+        "client.issues.comment",
+    );
+    assert_eq!(second["comment"]["body"], "E2E: the cause.\nE2E: the fix.");
+    let comments = ok_data(
+        &server.cli().args(["issues", "comments", short_id]).run_blocking(),
+        "client.issues.comments",
+    );
+    let bodies: Vec<&str> = comments["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|comment| comment["body"].as_str())
+        .collect();
+    assert_eq!(bodies, ["E2E: first comment.", "E2E: the cause.\nE2E: the fix."]);
+    let missing = server.cli().args(["issues", "comments", "999999"]).run_blocking();
+    assert_eq!(missing.code, Some(21), "{missing:?}");
+
+    // assign: none works on each server. --to me needs GET /api/v1/me
+    // (server v0.7.0). An older server answers 404, and the CLI exits 33.
+    let data = ok_data(
+        &server
+            .cli()
+            .args(["issues", "assign", short_id, "--to", "none"])
+            .run_blocking(),
+        "client.issues.assign",
+    );
+    assert_eq!(data["items"][0]["assignee"], Value::Null);
+    let me = server.cli().args(["api", "GET", "/me"]).run_blocking();
+    let assign_me = server
+        .cli()
+        .args(["issues", "assign", short_id, "--to", "me"])
+        .run_blocking();
+    if me.code == Some(21) {
+        assert_eq!(assign_me.code, Some(33), "{assign_me:?}");
+        assert_eq!(assign_me.json()["errors"][0]["code"], "server_too_old");
+    } else {
+        let user_id = ok_data(&me, "client.api")["data"]["user"]["id"].clone();
+        let data = ok_data(&assign_me, "client.issues.assign");
+        assert_eq!(data["items"][0]["assignee"]["id"], user_id, "{data}");
+    }
 }

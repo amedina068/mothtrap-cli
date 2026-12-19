@@ -15,7 +15,7 @@ use clap::Args;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 
-use super::{ABILITY, one_line, parse_issue_id, short_id_prefix};
+use super::{ABILITY, invalid_id, issue_not_found, one_line, parse_issue_id, short_id_prefix};
 use crate::client::{Client, with_query};
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
@@ -213,25 +213,16 @@ fn code_locations(exceptions: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn invalid_id(input: &str) -> Error {
-    Error::usage(
-        "invalid_issue_id",
-        format!("{} is not an issue id or a short id.", one_line(input)),
-        "Give the number of the issue, for example 123, or its short id, for example MOTH-123.",
-    )
-}
-
 fn not_found(input: &str, event: Option<&str>) -> Error {
-    let message = match event {
-        Some(event) => format!(
-            "The token cannot see the issue {input}, or the issue has no event {} (HTTP 404).",
-            one_line(event)
-        ),
-        None => format!("No issue that the token can see has the id {input} (HTTP 404)."),
+    let Some(event) = event else {
+        return issue_not_found(input);
     };
     Error::new(
         Kind::NotFound,
-        message,
+        format!(
+            "The token cannot see the issue {input}, or the issue has no event {} (HTTP 404).",
+            one_line(event)
+        ),
         "Check the id. An issue of another organization also gives 404.",
     )
     .with_code("issue_not_found")

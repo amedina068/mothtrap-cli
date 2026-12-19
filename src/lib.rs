@@ -53,6 +53,30 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
                 &commands::issues::show::META,
                 block_on(commands::issues::show::run(args, &context)),
             ),
+            IssuesCommand::Resolve(args) => (
+                &commands::issues::resolve::META,
+                block_on(commands::issues::resolve::run(args, &context)),
+            ),
+            IssuesCommand::Unresolve(args) => (
+                &commands::issues::unresolve::META,
+                block_on(commands::issues::unresolve::run(args, &context)),
+            ),
+            IssuesCommand::Mute(args) => (
+                &commands::issues::mute::META,
+                block_on(commands::issues::mute::run(args, &context)),
+            ),
+            IssuesCommand::Assign(args) => (
+                &commands::issues::assign::META,
+                block_on(commands::issues::assign::run(args, &context)),
+            ),
+            IssuesCommand::Comment(args) => (
+                &commands::issues::comment::META,
+                block_on(commands::issues::comment::run(args, &context)),
+            ),
+            IssuesCommand::Comments(args) => (
+                &commands::issues::comments::META,
+                block_on(commands::issues::comments::run(args, &context)),
+            ),
         },
         Command::Api(args) => (
             &commands::api::META,
