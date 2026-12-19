@@ -1,0 +1,20 @@
+# The Clippy config of the CLI, adapted from the server repo (rustybar).
+# The MSRV comes from rust-version in Cargo.toml, so this file does not set msrv.
+
+# The tests can stop at the first failure and print.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+
+# ".." keeps the default list of Clippy.
+doc-valid-idents = ["..", "GitHub", "Mothtrap", "OpenAPI", "PowerShell"]
+
+# Clippy warns about a path that does not resolve. Add a path here only when
+# its crate is a dependency.
+disallowed-methods = [
+    { path = "std::process::exit", reason = "It skips the destructors and the output flush. Return ExitCode from main." },
+    { path = "std::env::set_var", reason = "It is unsafe in Rust 2024. Give a child process its environment with Command::env." },
+    { path = "std::env::remove_var", reason = "It is unsafe in Rust 2024. Give a child process its environment with Command::env_remove." },
+]

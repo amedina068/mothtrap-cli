@@ -1,0 +1,53 @@
+# mothtrap-cli
+
+`mothtrap` is the client CLI of Mothtrap, the self-hosted error tracker. It calls the REST API of a Mothtrap instance. The server is in the repo `amedina068/mothtrap`.
+
+## Read these files first
+
+- [docs/PLAN.md](docs/PLAN.md) is the approved plan. Section 3 has the command tree, the JSON envelope and the exit codes. Section 6 has the slices.
+- [README.md](README.md) describes the CLI for users.
+
+Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a change, tell the owner first.
+
+## Project layout
+
+- `src/main.rs`: parses the arguments and returns an `ExitCode`.
+- `src/cli.rs`: the clap tree.
+- `src/output.rs`: the only module that writes to stdout.
+- `tests/`: the tests that run the real binary.
+- `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
+- `.server-ref`: the server tag that CI tests against.
+
+## Rules
+
+- One slice of the plan is one pull request to `main`.
+- Write the failing test first. Then write the code.
+- Write stdout only in `src/output.rs`. The `print_stdout` lint stops other modules.
+- Write messages, progress and warnings to stderr.
+- Return an `ExitCode` from `main`. Do not call `std::process::exit`.
+- Do not use `unwrap` outside the tests. Give the error to the caller.
+- Never print a token. Never write a token into a test fixture or a skill file.
+- Keep the command names, the flags, the JSON envelope and the exit codes stable after a release. Agents and CI jobs depend on them.
+- Add a dependency only when the slice needs it. `cargo machete` fails on an unused dependency.
+- Pin each GitHub Action to a full commit SHA, with the version in a comment.
+- If you change a toolchain version, change it in `rust-toolchain.toml`, `ci.yml`, `audit.yml` and `Cargo.toml` together.
+- If you change `.server-ref`, make a pull request for that change only.
+- Write docs, comments of more than one line, commit messages and pull request text in Simple English (ASD-STE100, pragmatic mode).
+
+## Checks
+
+Run these checks before you push:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+scripts/check-toolchains.sh
+```
+
+If `cargo-deny` is installed, run `cargo deny --locked check licenses bans sources`. If `cargo-audit` is installed, run `cargo audit --deny warnings`. CI runs both.
+
+## Commits
+
+- Use Conventional Commits, for example `feat(issues): add issues list`.
+- Do not merge your own pull request. The owner merges.
