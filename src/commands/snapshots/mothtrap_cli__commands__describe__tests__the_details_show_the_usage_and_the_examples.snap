@@ -1,0 +1,27 @@
+---
+source: src/commands/describe.rs
+expression: text
+---
+mothtrap api
+  Call any /api/v1 route with the token. The data is the answer body
+
+Usage: mothtrap api [OPTIONS] <METHOD> <PATH>
+Endpoint: any /api/v1 route
+Ability: none
+Data: the answer body of the server, or one list of all the items with --paginate
+Writes: yes
+Needs a person: no
+Exit codes: 0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 30, 31, 32, 40
+
+Arguments and flags:
+  METHOD            The HTTP method: GET, POST, PUT, PATCH or DELETE
+  PATH              The path under /api/v1, for example /projects. It can have a query
+  --data            The JSON body: the JSON text, @FILE to read a file, or - to read stdin
+  --paginate        Follow the cursor of each page and return all the items in one data list. GET only
+
+Examples:
+  mothtrap api GET /projects
+  mothtrap api GET '/projects/1/issues?status=all' --paginate
+  mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
+  mothtrap api POST /issues/42/comments -d @comment.json
+  echo '{"body":"Fixed."}' | mothtrap api POST /issues/42/comments -d -

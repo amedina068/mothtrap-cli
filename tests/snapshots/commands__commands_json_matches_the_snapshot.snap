@@ -1,0 +1,333 @@
+---
+source: tests/commands.rs
+expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
+---
+{
+  "version": "[version]",
+  "global_flags": [
+    {
+      "name": "--url",
+      "short": null,
+      "value_name": "URL",
+      "type": "string",
+      "values": [],
+      "default": null,
+      "required": false,
+      "help": "The URL of the Mothtrap instance. Env: MOTHTRAP_URL"
+    },
+    {
+      "name": "--token",
+      "short": null,
+      "value_name": "TOKEN",
+      "type": "string",
+      "values": [],
+      "default": null,
+      "required": false,
+      "help": "The API token. Env: MOTHTRAP_TOKEN. Prefer the env, because other users can see a flag in the process list"
+    },
+    {
+      "name": "--json",
+      "short": null,
+      "value_name": null,
+      "type": "bool",
+      "values": [],
+      "default": false,
+      "required": false,
+      "help": "Write one JSON envelope to stdout. This is the default when stdout is not a terminal"
+    },
+    {
+      "name": "--no-input",
+      "short": null,
+      "value_name": null,
+      "type": "bool",
+      "values": [],
+      "default": false,
+      "required": false,
+      "help": "Never ask a question. The CLI also never asks when stdin is not a terminal or CI=true"
+    },
+    {
+      "name": "--fields",
+      "short": null,
+      "value_name": "FIELDS",
+      "type": "list",
+      "values": [],
+      "default": null,
+      "required": false,
+      "help": "Keep only these fields of each record, for example --fields id,title"
+    },
+    {
+      "name": "--quiet",
+      "short": null,
+      "value_name": null,
+      "type": "bool",
+      "values": [],
+      "default": false,
+      "required": false,
+      "help": "Write no messages and no warnings to stderr. Errors still show"
+    },
+    {
+      "name": "--verbose",
+      "short": null,
+      "value_name": null,
+      "type": "bool",
+      "values": [],
+      "default": false,
+      "required": false,
+      "help": "Write each request and answer status to stderr. The token never shows"
+    }
+  ],
+  "exit_codes": [
+    {
+      "code": 0,
+      "name": "ok",
+      "meaning": "Success, or no change.",
+      "action": "Continue."
+    },
+    {
+      "code": 1,
+      "name": "unexpected_error",
+      "meaning": "Unexpected failure.",
+      "action": "Report the errors to the user."
+    },
+    {
+      "code": 2,
+      "name": "usage_error",
+      "meaning": "Usage error: a bad flag, an unknown command, or a server command typed on the client.",
+      "action": "Read --help or mothtrap commands --json."
+    },
+    {
+      "code": 3,
+      "name": "conflict",
+      "meaning": "Conflict with the server state.",
+      "action": "Read the error, then decide."
+    },
+    {
+      "code": 10,
+      "name": "no_credentials",
+      "meaning": "No credentials.",
+      "action": "Run mothtrap auth login."
+    },
+    {
+      "code": 11,
+      "name": "token_rejected",
+      "meaning": "Token rejected (401, expired).",
+      "action": "Ask the user for a new token."
+    },
+    {
+      "code": 12,
+      "name": "missing_ability",
+      "meaning": "The token lacks the ability.",
+      "action": "Ask for a token with the ability in fix."
+    },
+    {
+      "code": 13,
+      "name": "role_too_low",
+      "meaning": "The organization role is too low.",
+      "action": "Tell the user."
+    },
+    {
+      "code": 15,
+      "name": "person_must_act",
+      "meaning": "A person must act.",
+      "action": "Show next (a URL or a command) to the user. Stop."
+    },
+    {
+      "code": 20,
+      "name": "validation_failed",
+      "meaning": "Validation failed (422).",
+      "action": "Fix the arguments from errors."
+    },
+    {
+      "code": 21,
+      "name": "not_found",
+      "meaning": "Not found (404).",
+      "action": "Check the id. Do not list everything."
+    },
+    {
+      "code": 22,
+      "name": "missing_context",
+      "meaning": "Missing context: no project found.",
+      "action": "Pass --project or write .mothtrap.json."
+    },
+    {
+      "code": 23,
+      "name": "refused",
+      "meaning": "Refused: a destructive action without --yes and no TTY.",
+      "action": "Ask the user, then add --yes."
+    },
+    {
+      "code": 30,
+      "name": "server_error",
+      "meaning": "Server error (5xx).",
+      "action": "Retry once, then report."
+    },
+    {
+      "code": 31,
+      "name": "network_error",
+      "meaning": "Network, TLS or timeout failure.",
+      "action": "Check --url and the proxy."
+    },
+    {
+      "code": 32,
+      "name": "rate_limited",
+      "meaning": "Rate limited after the retries.",
+      "action": "Wait, then retry."
+    },
+    {
+      "code": 33,
+      "name": "server_too_old",
+      "meaning": "The server is too old for this command.",
+      "action": "Tell the user the minimum server version."
+    },
+    {
+      "code": 40,
+      "name": "file_error",
+      "meaning": "Local file error.",
+      "action": "Check the path in errors."
+    }
+  ],
+  "commands": [
+    {
+      "name": "api",
+      "command": "client.api",
+      "summary": "Call any /api/v1 route with the token. The data is the answer body",
+      "usage": "mothtrap api [OPTIONS] <METHOD> <PATH>",
+      "arguments": [
+        {
+          "name": "METHOD",
+          "type": "string",
+          "values": [],
+          "required": true,
+          "multiple": false,
+          "help": "The HTTP method: GET, POST, PUT, PATCH or DELETE"
+        },
+        {
+          "name": "PATH",
+          "type": "string",
+          "values": [],
+          "required": true,
+          "multiple": false,
+          "help": "The path under /api/v1, for example /projects. It can have a query"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--data",
+          "short": "-d",
+          "value_name": "JSON|@FILE|-",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The JSON body: the JSON text, @FILE to read a file, or - to read stdin"
+        },
+        {
+          "name": "--paginate",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Follow the cursor of each page and return all the items in one data list. GET only"
+        }
+      ],
+      "examples": [
+        "mothtrap api GET /projects",
+        "mothtrap api GET '/projects/1/issues?status=all' --paginate",
+        "mothtrap api PATCH /issues/42 -d '{\"status\":\"resolved\"}'",
+        "mothtrap api POST /issues/42/comments -d @comment.json",
+        "echo '{\"body\":\"Fixed.\"}' | mothtrap api POST /issues/42/comments -d -"
+      ],
+      "endpoint": "any /api/v1 route",
+      "ability": null,
+      "data": "the answer body of the server, or one list of all the items with --paginate",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        3,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "commands",
+      "command": "client.commands",
+      "summary": "Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes",
+      "usage": "mothtrap commands [OPTIONS] [NAME]...",
+      "arguments": [
+        {
+          "name": "NAME",
+          "type": "list",
+          "values": [],
+          "required": false,
+          "multiple": true,
+          "help": "Show only this command, for example api or issues list"
+        }
+      ],
+      "flags": [],
+      "examples": [
+        "mothtrap commands",
+        "mothtrap commands --json",
+        "mothtrap commands api --json"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "{version, global_flags[], exit_codes[], commands[]}, or one command when NAME is given",
+      "exit_codes": [
+        0,
+        2
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "completion",
+      "command": "client.completion",
+      "summary": "Print the shell completion script for bash, zsh, fish or PowerShell",
+      "usage": "mothtrap completion [OPTIONS] <SHELL>",
+      "arguments": [
+        {
+          "name": "SHELL",
+          "type": "enum",
+          "values": [
+            "bash",
+            "zsh",
+            "fish",
+            "powershell"
+          ],
+          "required": true,
+          "multiple": false,
+          "help": "The shell"
+        }
+      ],
+      "flags": [],
+      "examples": [
+        "mothtrap completion bash > ~/.local/share/bash-completion/completions/mothtrap",
+        "mothtrap completion zsh > \"${fpath[1]}/_mothtrap\"",
+        "mothtrap completion fish > ~/.config/fish/completions/mothtrap.fish",
+        "mothtrap completion powershell >> $PROFILE"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "text only: the completion script, also when stdout is not a terminal",
+      "exit_codes": [
+        0,
+        2
+      ],
+      "writes": false,
+      "needs_person": false
+    }
+  ]
+}

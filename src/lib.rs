@@ -9,12 +9,14 @@ pub mod client;
 pub mod commands;
 pub mod config;
 pub mod error;
+pub mod guard;
 pub mod output;
+pub mod registry;
 
 use std::process::ExitCode;
 
 use crate::cli::{Command, GlobalArgs};
-use crate::commands::Context;
+use crate::commands::{Context, Reply};
 use crate::config::Flags;
 use crate::error::{Error, Kind};
 use crate::output::Output;
@@ -31,17 +33,23 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
         output,
     };
 
-    let (name, result) = match command {
-        Command::Api(args) => (commands::api::COMMAND, block_on(commands::api::run(args, &context))),
+    let (meta, result) = match command {
+        Command::Api(args) => (
+            &commands::api::META,
+            block_on(commands::api::run(args, &context)).map(Reply::Data),
+        ),
+        Command::Commands(args) => (&commands::describe::META, commands::describe::run(args)),
+        Command::Completion(args) => (&commands::completion::META, commands::completion::run(args)),
     };
 
+    let name = meta.command();
     match result {
-        Ok(data) => {
-            context.output.success(name, data);
+        Ok(reply) => {
+            context.output.reply(&name, reply);
             ExitCode::SUCCESS
         }
         Err(error) => {
-            context.output.failure(name, &error);
+            context.output.failure(&name, &error);
             ExitCode::from(error.exit_code())
         }
     }

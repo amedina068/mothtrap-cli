@@ -3,6 +3,8 @@
 use clap::{ArgAction, Args, Parser, Subcommand};
 
 use crate::commands::api::ApiArgs;
+use crate::commands::completion::CompletionArgs;
+use crate::commands::describe::CommandsArgs;
 use crate::config::Secret;
 
 // The binary handles the version flag. Clap does not print it, because all
@@ -16,6 +18,7 @@ use crate::config::Secret;
     arg_required_else_help = true,
     after_help = "\
 Examples:
+  mothtrap commands --json
   mothtrap api GET /projects
   MOTHTRAP_URL=https://errors.example.com mothtrap api GET /projects/1/issues --paginate"
 )]
@@ -68,9 +71,16 @@ pub struct GlobalArgs {
     pub verbose: bool,
 }
 
-/// The commands.
+/// The commands. Each command also has a `META` entry in
+/// `crate::registry::REGISTRY`. A test fails when one of them is missing.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Call any /api/v1 route with the token. The data is the answer body.
     Api(ApiArgs),
+
+    /// Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes.
+    Commands(CommandsArgs),
+
+    /// Print the shell completion script for bash, zsh, fish or PowerShell.
+    Completion(CompletionArgs),
 }

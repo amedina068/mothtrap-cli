@@ -1,0 +1,11 @@
+---
+source: src/commands/describe.rs
+expression: text
+---
+COMMAND     WRITES  SUMMARY
+api         yes     Call any /api/v1 route with the token. The data is the answer body
+commands    no      Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes
+completion  no      Print the shell completion script for bash, zsh, fish or PowerShell
+
+Run mothtrap commands <NAME> for the details of one command.
+Run mothtrap commands --json for all the details as JSON.

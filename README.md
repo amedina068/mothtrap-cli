@@ -11,6 +11,8 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | Command | Purpose |
 |---|---|
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
+| `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
+| `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
 | `mothtrap --version` | Print the version. |
 
 Examples:
@@ -21,6 +23,8 @@ export MOTHTRAP_TOKEN=...   # an API token of the instance
 mothtrap api GET /projects
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
+mothtrap commands --json
+mothtrap completion zsh > "${fpath[1]}/_mothtrap"
 ```
 
 ### Global flags
@@ -64,6 +68,13 @@ The Mothtrap server image also has a binary with the name `mothtrap`. The two bi
 
 - The server binary runs in the container. It does the administration: `docker exec mothtrap mothtrap token:create`.
 - This client binary runs on your computer or in CI. It calls the REST API of an instance with an API token.
+
+The client stops on two mistakes, with exit code 2:
+
+- A server command, for example `mothtrap token:create`. A name with a colon is a server command. `install`, `setup-url`, `status` and the other server commands with no colon are server commands too. The error gives the `docker exec` line to run in `next`. The container name comes from `MOTHTRAP_CONTAINER`, or it is `mothtrap`.
+- The client runs in the server image. The client knows the image from the file `/etc/mothtrap/env.sh`. Each service of the image and the server wrapper read this file.
+
+An unknown command also exits 2. The error gives the closest command name. When the output is JSON, these errors are in the envelope.
 
 ## Planned commands
 

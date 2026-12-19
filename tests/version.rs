@@ -33,5 +33,7 @@ fn unknown_flag_is_a_usage_error() {
     let output = mothtrap(&["--no-such-flag"]);
 
     assert_eq!(output.status.code(), Some(2));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    // stdout is a pipe, so the error is in the JSON envelope.
+    let envelope: serde_json::Value = serde_json::from_slice(&output.stdout).expect("a JSON envelope");
+    assert_eq!(envelope["errors"][0]["code"], "unknown_flag");
 }
