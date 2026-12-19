@@ -4,7 +4,51 @@
 
 ## Status
 
-This project is in early development. No release exists yet. The binary has only the `--version` flag. [docs/PLAN.md](docs/PLAN.md) is the plan for v0.1.0.
+This project is in early development. No release exists yet. [docs/PLAN.md](docs/PLAN.md) is the plan for v0.1.0.
+
+## Commands that work now
+
+| Command | Purpose |
+|---|---|
+| `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
+| `mothtrap --version` | Print the version. |
+
+Examples:
+
+```sh
+export MOTHTRAP_URL=https://errors.example.com
+export MOTHTRAP_TOKEN=...   # an API token of the instance
+mothtrap api GET /projects
+mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
+mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
+```
+
+### Global flags
+
+| Flag | Purpose |
+|---|---|
+| `--url <URL>` | The URL of the instance. |
+| `--token <TOKEN>` | The API token. Use `MOTHTRAP_TOKEN` when you can, because other users can see a flag in the process list. |
+| `--json` | Write one JSON envelope to stdout. This is the default when stdout is not a terminal, or when `MOTHTRAP_OUTPUT=json`. |
+| `--fields a,b` | Keep only these fields of each record. |
+| `--no-input` | Never ask a question. The CLI also never asks when stdin is not a terminal, `CI=true` or `MOTHTRAP_NO_INPUT=1`. |
+| `--quiet` | Write no messages and no warnings to stderr. Errors still show. |
+| `--verbose` | Write each request and answer status to stderr. The token never shows. |
+
+### Settings
+
+The CLI uses the first value that it finds, in this order:
+
+1. The flag (`--url`, `--token`).
+2. The env (`MOTHTRAP_URL`, `MOTHTRAP_TOKEN`, `MOTHTRAP_PROJECT`).
+3. `.mothtrap.json` in the current folder or a parent folder, for example `{"url": "https://errors.example.com", "project": "shop"}`. Never put a token in this file.
+4. The user config file: `~/.config/mothtrap/config.toml` (or `$XDG_CONFIG_HOME/mothtrap/config.toml`), and `%APPDATA%\mothtrap\config.toml` on Windows. The CLI writes it with mode 600.
+
+The token of the user config file goes only to the URL of that file.
+
+### Output and exit codes
+
+The JSON envelope is `{"ok", "command", "schema", "data", "errors"}`. Each error is `{"code", "message", "fix", "next"}`. Messages and warnings go to stderr. Section 3.2 of the plan has the exit codes, for example 10 (no token), 11 (token rejected), 21 (not found) and 31 (network error).
 
 ## Server version
 

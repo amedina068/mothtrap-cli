@@ -1,15 +1,76 @@
 //! The clap tree of the CLI.
 
-use clap::{ArgAction, Parser};
+use clap::{ArgAction, Args, Parser, Subcommand};
+
+use crate::commands::api::ApiArgs;
+use crate::config::Secret;
 
 // The binary handles the version flag. Clap does not print it, because all
 // stdout goes through the output module.
 
 /// The client CLI of Mothtrap, the self-hosted error tracker.
 #[derive(Debug, Parser)]
-#[command(name = "mothtrap", disable_version_flag = true, arg_required_else_help = true)]
+#[command(
+    name = "mothtrap",
+    disable_version_flag = true,
+    arg_required_else_help = true,
+    after_help = "\
+Examples:
+  mothtrap api GET /projects
+  MOTHTRAP_URL=https://errors.example.com mothtrap api GET /projects/1/issues --paginate"
+)]
 pub struct Cli {
     /// Print the version.
     #[arg(short = 'V', long, action = ArgAction::SetTrue)]
     pub version: bool,
+
+    #[command(flatten)]
+    pub global: GlobalArgs,
+
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// The flags of every command (section 3.1 of docs/PLAN.md).
+#[derive(Debug, Clone, Default, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "Each bool is one clap flag.")]
+#[expect(
+    clippy::doc_markdown,
+    reason = "The doc comments are the help text, and the terminal shows backticks as they are."
+)]
+pub struct GlobalArgs {
+    /// The URL of the Mothtrap instance. Env: MOTHTRAP_URL.
+    #[arg(long, global = true, value_name = "URL")]
+    pub url: Option<String>,
+
+    /// The API token. Env: MOTHTRAP_TOKEN. Prefer the env, because other users can see a flag in the process list.
+    #[arg(long, global = true, value_name = "TOKEN")]
+    pub token: Option<Secret>,
+
+    /// Write one JSON envelope to stdout. This is the default when stdout is not a terminal.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Never ask a question. The CLI also never asks when stdin is not a terminal or CI=true.
+    #[arg(long, global = true)]
+    pub no_input: bool,
+
+    /// Keep only these fields of each record, for example --fields id,title.
+    #[arg(long, global = true, value_name = "FIELDS", value_delimiter = ',')]
+    pub fields: Vec<String>,
+
+    /// Write no messages and no warnings to stderr. Errors still show.
+    #[arg(long, global = true, conflicts_with = "verbose")]
+    pub quiet: bool,
+
+    /// Write each request and answer status to stderr. The token never shows.
+    #[arg(long, global = true)]
+    pub verbose: bool,
+}
+
+/// The commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Call any /api/v1 route with the token. The data is the answer body.
+    Api(ApiArgs),
 }

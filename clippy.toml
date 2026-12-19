@@ -17,4 +17,7 @@ disallowed-methods = [
     { path = "std::process::exit", reason = "It skips the destructors and the output flush. Return ExitCode from main." },
     { path = "std::env::set_var", reason = "It is unsafe in Rust 2024. Give a child process its environment with Command::env." },
     { path = "std::env::remove_var", reason = "It is unsafe in Rust 2024. Give a child process its environment with Command::env_remove." },
+    { path = "std::thread::sleep", reason = "It blocks the Tokio runtime. Use tokio::time::sleep." },
+    { path = "reqwest::Client::new", reason = "It has no timeout and it follows redirects. Use client::Client::new." },
+    { path = "reqwest::get", reason = "It has no timeout, no token and no retry. Use client::Client::send." },
 ]

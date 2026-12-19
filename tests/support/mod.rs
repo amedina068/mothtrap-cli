@@ -1,0 +1,155 @@
+//! Helpers that run the real `mothtrap` binary with a clean environment.
+
+#![allow(dead_code, reason = "Each test binary uses a different part of the helpers.")]
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde_json::Value;
+use tempfile::TempDir;
+
+/// A token value for the tests. It is not a real token.
+pub const TOKEN: &str = "7|test-token-not-real-0001";
+
+/// The variables that change the behavior of the binary. Each run removes them,
+/// so the environment of the developer or of CI has no effect.
+const CLEARED: &[&str] = &[
+    "MOTHTRAP_URL",
+    "MOTHTRAP_TOKEN",
+    "MOTHTRAP_PROJECT",
+    "MOTHTRAP_OUTPUT",
+    "MOTHTRAP_NO_INPUT",
+    "CI",
+    "NO_COLOR",
+    "CLICOLOR_FORCE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+];
+
+/// One run of the binary.
+pub struct Cli {
+    args: Vec<String>,
+    env: Vec<(String, String)>,
+    stdin: Option<String>,
+    home: TempDir,
+    cwd: Option<PathBuf>,
+}
+
+/// The result of one run.
+#[derive(Debug)]
+pub struct Run {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Run {
+    /// Parses stdout as one JSON document.
+    pub fn json(&self) -> Value {
+        serde_json::from_str(&self.stdout).unwrap_or_else(|error| {
+            panic!(
+                "stdout is not JSON ({error}): {:?}\nstderr: {}",
+                self.stdout, self.stderr
+            )
+        })
+    }
+}
+
+impl Cli {
+    pub fn new() -> Self {
+        Self {
+            args: Vec::new(),
+            env: Vec::new(),
+            stdin: None,
+            home: TempDir::new().expect("a temp dir"),
+            cwd: None,
+        }
+    }
+
+    pub fn args<I, S>(mut self, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.args.extend(args.into_iter().map(Into::into));
+        self
+    }
+
+    pub fn env(mut self, key: &str, value: &str) -> Self {
+        self.env.push((key.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// Sets `MOTHTRAP_URL` and `MOTHTRAP_TOKEN` for the fake server.
+    pub fn server(self, uri: &str) -> Self {
+        self.env("MOTHTRAP_URL", uri).env("MOTHTRAP_TOKEN", TOKEN)
+    }
+
+    pub fn stdin(mut self, text: &str) -> Self {
+        self.stdin = Some(text.to_owned());
+        self
+    }
+
+    pub fn cwd(mut self, dir: &Path) -> Self {
+        self.cwd = Some(dir.to_path_buf());
+        self
+    }
+
+    /// The temp home folder of this run. The user config file is in
+    /// `<home>/.config/mothtrap/config.toml`.
+    pub fn home(&self) -> &Path {
+        self.home.path()
+    }
+
+    /// Runs the binary on a blocking thread, so the fake server keeps serving.
+    pub async fn run(self) -> Run {
+        tokio::task::spawn_blocking(move || self.run_blocking())
+            .await
+            .expect("the run thread")
+    }
+
+    pub fn run_blocking(self) -> Run {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mothtrap"));
+        command.args(&self.args);
+        for key in CLEARED {
+            command.env_remove(key);
+        }
+        let config_home = self.home.path().join(".config");
+        command
+            .env("HOME", self.home.path())
+            .env("XDG_CONFIG_HOME", &config_home)
+            .env("APPDATA", &config_home);
+        for (key, value) in &self.env {
+            command.env(key, value);
+        }
+        command.current_dir(self.cwd.as_deref().unwrap_or_else(|| self.home.path()));
+        command
+            .stdin(if self.stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = command.spawn().expect("the binary starts");
+        if let Some(text) = &self.stdin {
+            let mut stdin = child.stdin.take().expect("a stdin pipe");
+            stdin.write_all(text.as_bytes()).expect("write stdin");
+        }
+        let output = child.wait_with_output().expect("the binary ends");
+
+        Run {
+            code: output.status.code(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+}
