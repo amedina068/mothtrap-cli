@@ -15,7 +15,7 @@ pub mod registry;
 
 use std::process::ExitCode;
 
-use crate::cli::{Command, GlobalArgs};
+use crate::cli::{Command, GlobalArgs, ProjectsCommand};
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
 use crate::error::{Error, Kind};
@@ -34,6 +34,16 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
     };
 
     let (meta, result) = match command {
+        Command::Projects { command } => match command {
+            ProjectsCommand::List(args) => (
+                &commands::projects::list::META,
+                block_on(commands::projects::list::run(args, &context)),
+            ),
+            ProjectsCommand::Show(args) => (
+                &commands::projects::show::META,
+                block_on(commands::projects::show::run(args, &context)),
+            ),
+        },
         Command::Api(args) => (
             &commands::api::META,
             block_on(commands::api::run(args, &context)).map(Reply::Data),

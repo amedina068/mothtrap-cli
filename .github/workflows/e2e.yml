@@ -1,0 +1,54 @@
+name: e2e
+
+# The CLI against the real server image (section 7.3 of docs/PLAN.md). The
+# image tag comes from .server-ref. The test starts its own container on a free
+# port of 127.0.0.1 and removes the container and the volume at the end.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # The toolchain of the checks. rust-toolchain.toml has the same version.
+  RUST_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  e2e:
+    name: e2e against the server image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: e2e
+
+      # The pull is a separate step, so the time of the test does not include it.
+      - name: Pull the server image
+        run: docker pull "ghcr.io/amedina068/mothtrap:$(sed 's/^v//' .server-ref)"
+
+      - name: Run the e2e tests
+        run: cargo test --locked --test e2e -- --ignored
+
+      # The test removes its container and volume. This step removes them when
+      # the job stops before the test can do it, for example on a timeout.
+      - name: Remove the e2e containers and volumes
+        if: always()
+        run: |
+          docker ps --all --quiet --filter name=mothtrap-cli-e2e- | xargs --no-run-if-empty docker rm --force --volumes
+          docker volume ls --quiet --filter name=mothtrap-cli-e2e- | xargs --no-run-if-empty docker volume rm --force

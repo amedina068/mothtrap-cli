@@ -1,0 +1,7 @@
+---
+source: src/commands/projects/list.rs
+expression: "text(&data(None), &fields)"
+---
+SLUG  ID
+shop  1
+blog  12

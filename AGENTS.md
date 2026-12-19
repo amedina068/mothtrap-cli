@@ -21,7 +21,7 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 - `src/error.rs`: the one error type. Each `Kind` has one exit code of section 3.2 of the plan.
 - `src/config.rs`: the URL, the token and the project from the flags, the env and the two config files.
 - `src/client.rs`: the HTTP client: the token, the retry on `429` and the cursor pages.
-- `tests/`: the tests that run the real binary.
+- `tests/`: the tests that run the real binary. `tests/e2e.rs` runs the binary against the real server image. `cargo test` skips it.
 - `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
 - `.server-ref`: the server tag that CI tests against.
 
@@ -42,7 +42,6 @@ Do not write an `after_help` with examples in clap. The registry adds the exampl
 
 A test fails when a clap command has no `META` entry, or when an entry has no clap command. List `exit_codes` in the order of the table, and include `Kind::Usage`.
 
-## Rules
 ## Rules
 
 - One slice of the plan is one pull request to `main`.
@@ -68,6 +67,12 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 scripts/check-toolchains.sh
+```
+
+If Docker runs on your computer, also run the e2e tests. They start the server image of `.server-ref` on a free port and remove it at the end:
+
+```sh
+cargo test --test e2e -- --ignored
 ```
 
 If `cargo-deny` is installed, run `cargo deny --locked check licenses bans sources`. If `cargo-audit` is installed, run `cargo audit --deny warnings`. CI runs both.

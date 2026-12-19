@@ -188,6 +188,120 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
   ],
   "commands": [
     {
+      "name": "projects list",
+      "command": "client.projects.list",
+      "summary": "List the projects that the token can see, one page at a time or all of them",
+      "usage": "mothtrap projects list [OPTIONS]",
+      "arguments": [],
+      "flags": [
+        {
+          "name": "--all",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Get all the pages. Then next_cursor is null"
+        },
+        {
+          "name": "--limit",
+          "short": null,
+          "value_name": "N",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The number of projects in each page of the server, from 1 to 100. The server default is 25"
+        },
+        {
+          "name": "--cursor",
+          "short": null,
+          "value_name": "CURSOR",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Start at this cursor: the next_cursor of an earlier page"
+        }
+      ],
+      "examples": [
+        "mothtrap projects list",
+        "mothtrap projects list --all --fields id,slug,name",
+        "mothtrap projects list --limit 5"
+      ],
+      "endpoint": "GET /api/v1/projects",
+      "ability": "projects:read",
+      "data": "{items[{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}], next_cursor}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        20,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "projects show",
+      "command": "client.projects.show",
+      "summary": "Show one project by id or slug, with its connection values and masked keys",
+      "usage": "mothtrap projects show [OPTIONS] [ID|SLUG]",
+      "arguments": [
+        {
+          "name": "ID|SLUG",
+          "type": "string",
+          "values": [],
+          "required": false,
+          "multiple": false,
+          "help": "The id or the slug of the project. Digits only is an id. Without it, the CLI uses MOTHTRAP_PROJECT, then .mothtrap.json"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--show-secret",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Show a full server token of the connection. Without this flag, the CLI masks it"
+        }
+      ],
+      "examples": [
+        "mothtrap projects show 12",
+        "mothtrap projects show shop",
+        "mothtrap projects show --fields id,slug,connection"
+      ],
+      "endpoint": "GET /api/v1/projects/{project}. A slug first reads GET /api/v1/projects to find the id.",
+      "ability": "projects:read",
+      "data": "{project{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}, connection{id, name, slug, dsn, rollbar{endpoint, item_url, access_token, access_token_masked}, mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        21,
+        22,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
       "name": "api",
       "command": "client.api",
       "summary": "Call any /api/v1 route with the token. The data is the answer body",

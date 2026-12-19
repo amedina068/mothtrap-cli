@@ -13,7 +13,7 @@ use clap::{Arg, ArgAction, CommandFactory};
 use serde_json::{Value, json};
 
 use crate::cli::Cli;
-use crate::commands::{api, completion, describe};
+use crate::commands::{api, completion, describe, projects};
 use crate::error::Kind;
 
 /// The facts of one command that clap does not have.
@@ -52,7 +52,13 @@ impl Meta {
 }
 
 /// Each command, in the order of `mothtrap commands`.
-pub const REGISTRY: &[&Meta] = &[&api::META, &describe::META, &completion::META];
+pub const REGISTRY: &[&Meta] = &[
+    &projects::list::META,
+    &projects::show::META,
+    &api::META,
+    &describe::META,
+    &completion::META,
+];
 
 /// The `command` value of an envelope that belongs to no command, for example
 /// the error of an unknown command.

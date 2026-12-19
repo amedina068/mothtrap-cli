@@ -5,6 +5,8 @@ use clap::{ArgAction, Args, Parser, Subcommand};
 use crate::commands::api::ApiArgs;
 use crate::commands::completion::CompletionArgs;
 use crate::commands::describe::CommandsArgs;
+use crate::commands::projects::list::ListArgs;
+use crate::commands::projects::show::ShowArgs;
 use crate::config::Secret;
 
 // The binary handles the version flag. Clap does not print it, because all
@@ -19,6 +21,7 @@ use crate::config::Secret;
     after_help = "\
 Examples:
   mothtrap commands --json
+  mothtrap projects list
   mothtrap api GET /projects
   MOTHTRAP_URL=https://errors.example.com mothtrap api GET /projects/1/issues --paginate"
 )]
@@ -75,6 +78,12 @@ pub struct GlobalArgs {
 /// `crate::registry::REGISTRY`. A test fails when one of them is missing.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// List the projects, or show one project.
+    Projects {
+        #[command(subcommand)]
+        command: ProjectsCommand,
+    },
+
     /// Call any /api/v1 route with the token. The data is the answer body.
     Api(ApiArgs),
 
@@ -83,4 +92,14 @@ pub enum Command {
 
     /// Print the shell completion script for bash, zsh, fish or PowerShell.
     Completion(CompletionArgs),
+}
+
+/// The commands of `mothtrap projects`.
+#[derive(Debug, Subcommand)]
+pub enum ProjectsCommand {
+    /// List the projects that the token can see, one page at a time or all of them.
+    List(ListArgs),
+
+    /// Show one project by id or slug, with its connection values and masked keys.
+    Show(ShowArgs),
 }

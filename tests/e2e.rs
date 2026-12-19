@@ -1,0 +1,294 @@
+//! The e2e tests against the real Mothtrap server image (section 7.3 of
+//! docs/PLAN.md).
+//!
+//! These tests need Docker, so `cargo test` skips them. Run them with:
+//!
+//! ```sh
+//! cargo test --test e2e -- --ignored
+//! ```
+//!
+//! The image is `ghcr.io/amedina068/mothtrap:<tag>`, with the tag of
+//! `.server-ref` (no `v`). `MOTHTRAP_E2E_IMAGE` replaces the image.
+//!
+//! Each run makes a new container and a new volume, both with names that start
+//! with `mothtrap-cli-e2e-`. Docker gives a free port on 127.0.0.1. The guard
+//! removes the container and the volume when the test ends or fails.
+
+mod support;
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::process::{Command, Output};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+use support::{Cli, Run};
+
+/// The prefix of each container and volume name.
+const NAME_PREFIX: &str = "mothtrap-cli-e2e-";
+
+/// The longest wait for the server to answer on `/up`.
+const START_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// One server container and its volume. `Drop` removes both.
+struct Server {
+    name: String,
+    url: String,
+    token: String,
+    project_id: u64,
+    project_slug: String,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = docker(&["rm", "--force", "--volumes", &self.name]);
+        let _ = docker(&["volume", "rm", "--force", &self.name]);
+    }
+}
+
+fn docker(args: &[&str]) -> Output {
+    Command::new("docker")
+        .args(args)
+        .output()
+        .expect("the docker command runs")
+}
+
+fn docker_ok(args: &[&str]) -> String {
+    let output = docker(args);
+    assert!(
+        output.status.success(),
+        "docker {} failed: {}",
+        args.first().copied().unwrap_or_default(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The server image: `MOTHTRAP_E2E_IMAGE`, or the tag of `.server-ref`.
+fn image() -> String {
+    if let Ok(image) = std::env::var("MOTHTRAP_E2E_IMAGE")
+        && !image.trim().is_empty()
+    {
+        return image.trim().to_owned();
+    }
+    let reference =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/.server-ref")).expect("read .server-ref");
+    let tag = reference.trim().trim_start_matches('v');
+    format!("ghcr.io/amedina068/mothtrap:{tag}")
+}
+
+/// True when `GET /up` answers 200.
+fn is_up(address: &str) -> bool {
+    let Ok(mut stream) = TcpStream::connect(address) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let request = format!("GET /up HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut answer = String::new();
+    let _ = stream.read_to_string(&mut answer);
+    answer.starts_with("HTTP/1.1 200")
+}
+
+impl Server {
+    /// Starts the server, waits for `/up`, and runs `install` to get an owner,
+    /// a project and an API token.
+    fn start() -> Self {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|time| time.as_millis())
+            .unwrap_or_default();
+        let name = format!("{NAME_PREFIX}{}-{stamp}", std::process::id());
+        // The guard exists before the first docker call, so a failure at any
+        // step still removes the container and the volume.
+        let mut server = Self {
+            name,
+            url: String::new(),
+            token: String::new(),
+            project_id: 0,
+            project_slug: String::new(),
+        };
+        let name = server.name.clone();
+
+        docker_ok(&["volume", "create", &name]);
+        let image = image();
+        let volume = format!("{name}:/data");
+        let container_env = format!("MOTHTRAP_CONTAINER={name}");
+        docker_ok(&[
+            "run",
+            "--detach",
+            "--name",
+            &name,
+            "--volume",
+            &volume,
+            // Docker picks a free port on the loopback address only.
+            "--publish",
+            "127.0.0.1::8080",
+            "--env",
+            &container_env,
+            &image,
+        ]);
+        let address = docker_ok(&["port", &name, "8080/tcp"])
+            .lines()
+            .next()
+            .expect("a published port")
+            .to_owned();
+        server.url = format!("http://{address}");
+
+        let started = Instant::now();
+        while !is_up(&address) {
+            if started.elapsed() > START_TIMEOUT {
+                let logs = docker(&["logs", "--tail", "40", &name]);
+                panic!(
+                    "the server did not answer on /up in {} s:\n{}",
+                    START_TIMEOUT.as_secs(),
+                    String::from_utf8_lossy(&logs.stderr)
+                );
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "This test has no Tokio runtime. It waits on the test thread."
+            )]
+            std::thread::sleep(Duration::from_secs(1));
+        }
+
+        let output = docker(&[
+            "exec",
+            &name,
+            "mothtrap",
+            "install",
+            "--name=QA",
+            "--email=qa@example.com",
+            "--project=QA",
+            "--with-token=agent",
+            "--json",
+            "--no-interaction",
+        ]);
+        let envelope: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+        // The answer holds the token, so a failure shows only the errors.
+        assert!(
+            output.status.success() && envelope["ok"] == true,
+            "install failed: {}",
+            envelope["errors"]
+        );
+        let data = &envelope["data"];
+        server.token = data["token"]["value"].as_str().expect("a token").to_owned();
+        server.project_id = data["project"]["id"].as_u64().expect("a project id");
+        server.project_slug = data["project"]["slug"].as_str().expect("a slug").to_owned();
+        server
+    }
+
+    /// A run of the client CLI against this server, with the token.
+    fn cli(&self) -> Cli {
+        Cli::new()
+            .env("MOTHTRAP_URL", &self.url)
+            .env("MOTHTRAP_TOKEN", &self.token)
+    }
+}
+
+fn ok_data(run: &Run, command: &str) -> Value {
+    assert_eq!(run.code, Some(0), "{command}: {run:?}");
+    let envelope = run.json();
+    assert_eq!(envelope["ok"], true, "{command}");
+    assert_eq!(envelope["command"], command);
+    envelope["data"].clone()
+}
+
+fn slugs(data: &Value) -> Vec<String> {
+    data["items"]
+        .as_array()
+        .expect("items is a list")
+        .iter()
+        .filter_map(|item| item["slug"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn projects_list_and_show_against_the_real_server() {
+    let server = Server::start();
+    let id = server.project_id.to_string();
+    let slug = server.project_slug.as_str();
+
+    // projects list: one page, with the envelope.
+    let data = ok_data(
+        &server.cli().args(["projects", "list"]).run_blocking(),
+        "client.projects.list",
+    );
+    assert_eq!(slugs(&data), [slug]);
+    assert_eq!(data["next_cursor"], Value::Null);
+
+    // A second project gives two pages of one project each.
+    let created = server
+        .cli()
+        .args(["api", "POST", "/projects", "-d", r#"{"name": "QA two"}"#])
+        .run_blocking();
+    assert_eq!(created.code, Some(0), "{created:?}");
+    let first = ok_data(
+        &server.cli().args(["projects", "list", "--limit", "1"]).run_blocking(),
+        "client.projects.list",
+    );
+    assert_eq!(slugs(&first).len(), 1);
+    assert!(first["next_cursor"].is_string(), "{first}");
+    let all = ok_data(
+        &server
+            .cli()
+            .args(["projects", "list", "--all", "--limit", "1", "--fields", "id,slug"])
+            .run_blocking(),
+        "client.projects.list",
+    );
+    assert_eq!(all["items"].as_array().map(Vec::len), Some(2), "{all}");
+    assert_eq!(all["next_cursor"], Value::Null);
+    assert_eq!(
+        all["items"][0].as_object().map(serde_json::Map::len),
+        Some(2),
+        "--fields keeps two fields"
+    );
+
+    // projects show by id and by slug.
+    let by_id = ok_data(
+        &server.cli().args(["projects", "show", &id]).run_blocking(),
+        "client.projects.show",
+    );
+    assert_eq!(by_id["project"]["id"], server.project_id);
+    assert_eq!(by_id["project"]["slug"], slug);
+    assert!(by_id["connection"]["mothtrap"]["url"].is_string(), "{by_id}");
+    assert_eq!(by_id["connection"]["mothtrap"]["server_key"], Value::Null);
+    let by_slug = ok_data(
+        &server.cli().args(["projects", "show", slug]).run_blocking(),
+        "client.projects.show",
+    );
+    assert_eq!(by_slug["project"]["id"], server.project_id);
+
+    // projects show with no argument reads .mothtrap.json.
+    let repo = tempfile::tempdir().expect("a temp dir");
+    std::fs::write(
+        repo.path().join(".mothtrap.json"),
+        format!(r#"{{"project": "{slug}"}}"#),
+    )
+    .expect("write .mothtrap.json");
+    let from_file = ok_data(
+        &server.cli().cwd(repo.path()).args(["projects", "show"]).run_blocking(),
+        "client.projects.show",
+    );
+    assert_eq!(from_file["project"]["id"], server.project_id);
+
+    // The errors: an unknown slug, an unknown id and a bad token.
+    let missing = server
+        .cli()
+        .args(["projects", "show", "no-such-project"])
+        .run_blocking();
+    assert_eq!(missing.code, Some(21), "{missing:?}");
+    assert_eq!(missing.json()["errors"][0]["next"], "mothtrap projects list");
+    let missing_id = server.cli().args(["projects", "show", "999999"]).run_blocking();
+    assert_eq!(missing_id.code, Some(21), "{missing_id:?}");
+    let rejected = Cli::new()
+        .env("MOTHTRAP_URL", &server.url)
+        .env("MOTHTRAP_TOKEN", "1|not-a-real-token-value")
+        .args(["projects", "list"])
+        .run_blocking();
+    assert_eq!(rejected.code, Some(11), "{rejected:?}");
+}
