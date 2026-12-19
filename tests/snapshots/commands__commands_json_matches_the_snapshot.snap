@@ -515,6 +515,319 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "needs_person": false
     },
     {
+      "name": "issues resolve",
+      "command": "client.issues.resolve",
+      "summary": "Resolve one or more issues now, in a release, or in the next release",
+      "usage": "mothtrap issues resolve [OPTIONS] <ID|SHORT-ID>...",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "list",
+          "values": [],
+          "required": true,
+          "multiple": true,
+          "help": "The id or the short id of each issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--in-release",
+          "short": null,
+          "value_name": "VERSION",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Resolve in this release version. A new event of an older release then does not open the issue again"
+        },
+        {
+          "name": "--next-release",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Resolve in the next release: the server uses the latest release of the issue"
+        }
+      ],
+      "examples": [
+        "mothtrap issues resolve MOTH-123",
+        "mothtrap issues resolve MOTH-123 MOTH-124 --in-release shop@2.4.1",
+        "mothtrap issues resolve 41 --next-release"
+      ],
+      "endpoint": "PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. The CLI strips the prefix of a short id.",
+      "ability": "issues:write",
+      "data": "{items[{id, short_id, ok, status, resolved_in_release, resolved_in_next_release} | {id, ok, error}]}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "issues unresolve",
+      "command": "client.issues.unresolve",
+      "summary": "Set one or more resolved or muted issues back to unresolved",
+      "usage": "mothtrap issues unresolve [OPTIONS] <ID|SHORT-ID>...",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "list",
+          "values": [],
+          "required": true,
+          "multiple": true,
+          "help": "The id or the short id of each issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [],
+      "examples": [
+        "mothtrap issues unresolve MOTH-123",
+        "mothtrap issues unresolve 41 42 MOTH-43"
+      ],
+      "endpoint": "PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. The CLI strips the prefix of a short id.",
+      "ability": "issues:write",
+      "data": "{items[{id, short_id, ok, status} | {id, ok, error}]}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "issues mute",
+      "command": "client.issues.mute",
+      "summary": "Mute one or more issues until an unresolve, until a time, or for a duration",
+      "usage": "mothtrap issues mute [OPTIONS] <ID|SHORT-ID>...",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "list",
+          "values": [],
+          "required": true,
+          "multiple": true,
+          "help": "The id or the short id of each issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--for",
+          "short": null,
+          "value_name": "DURATION",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Mute for this time from now: a number and m, h, d or w, for example 30m, 24h, 7d or 2w"
+        },
+        {
+          "name": "--until",
+          "short": null,
+          "value_name": "TIME",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Mute until this time: an RFC 3339 time, for example 2026-12-31T09:00:00Z, or a date. The time must be after now"
+        }
+      ],
+      "examples": [
+        "mothtrap issues mute MOTH-123",
+        "mothtrap issues mute MOTH-123 MOTH-124 --for 24h",
+        "mothtrap issues mute 41 --until 2026-12-31T09:00:00Z"
+      ],
+      "endpoint": "PATCH /api/v1/issues/{issue} with {status: muted, muted_until}, one request for each id. --for becomes muted_until.",
+      "ability": "issues:write",
+      "data": "{items[{id, short_id, ok, status, muted_until} | {id, ok, error}]}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "issues assign",
+      "command": "client.issues.assign",
+      "summary": "Set or remove the assignee of one or more issues",
+      "usage": "mothtrap issues assign [OPTIONS] --to <USER_ID|me|none> <ID|SHORT-ID>...",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "list",
+          "values": [],
+          "required": true,
+          "multiple": true,
+          "help": "The id or the short id of each issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--to",
+          "short": null,
+          "value_name": "USER_ID|me|none",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": true,
+          "help": "The new assignee: a user id, me (the user of the token, server v0.7.0 or later), or none to remove the assignee"
+        }
+      ],
+      "examples": [
+        "mothtrap issues assign MOTH-123 --to 4",
+        "mothtrap issues assign MOTH-123 MOTH-124 --to me",
+        "mothtrap issues assign 41 --to none"
+      ],
+      "endpoint": "PATCH /api/v1/issues/{issue} with {assignee_id}, one request for each id. --to me first reads GET /api/v1/me (server v0.7.0).",
+      "ability": "issues:write",
+      "data": "{items[{id, short_id, ok, assignee{id, name}} | {id, ok, error}]}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        30,
+        31,
+        32,
+        33,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "issues comment",
+      "command": "client.issues.comment",
+      "summary": "Add a comment to an issue as the user of the token. Each call adds a new comment",
+      "usage": "mothtrap issues comment [OPTIONS] --body <TEXT|-> <ID|SHORT-ID>",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "string",
+          "values": [],
+          "required": true,
+          "multiple": false,
+          "help": "The id or the short id of the issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--body",
+          "short": null,
+          "value_name": "TEXT|-",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": true,
+          "help": "The plain text of the comment, 1 to 10,000 characters. Give - to read the text from stdin"
+        }
+      ],
+      "examples": [
+        "mothtrap issues comment MOTH-123 --body \"Fixed in abc123: the card can be null.\"",
+        "mothtrap issues comment 41 --body - < notes.txt",
+        "git log -1 --format=%B | mothtrap issues comment MOTH-123 --body -"
+      ],
+      "endpoint": "POST /api/v1/issues/{issue}/comments with {body}. Not idempotent: each call adds a comment.",
+      "ability": "issues:write",
+      "data": "{comment{id, body, user{id, name}, created_at}}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "issues comments",
+      "command": "client.issues.comments",
+      "summary": "List the comments of an issue, oldest first",
+      "usage": "mothtrap issues comments [OPTIONS] <ID|SHORT-ID>",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "string",
+          "values": [],
+          "required": true,
+          "multiple": false,
+          "help": "The id or the short id of the issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [],
+      "examples": [
+        "mothtrap issues comments MOTH-123",
+        "mothtrap issues comments 41 --fields id,body,created_at"
+      ],
+      "endpoint": "GET /api/v1/issues/{issue}/comments. The CLI follows meta.next_cursor when the server sends one.",
+      "ability": "issues:read",
+      "data": "{items[{id, body, user{id, name}, created_at}]}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        21,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
       "name": "api",
       "command": "client.api",
       "summary": "Call any /api/v1 route with the token. The data is the answer body",

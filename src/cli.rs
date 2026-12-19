@@ -5,8 +5,14 @@ use clap::{ArgAction, Args, Parser, Subcommand};
 use crate::commands::api::ApiArgs;
 use crate::commands::completion::CompletionArgs;
 use crate::commands::describe::CommandsArgs;
+use crate::commands::issues::assign::AssignArgs;
+use crate::commands::issues::comment::CommentArgs;
+use crate::commands::issues::comments::CommentsArgs;
 use crate::commands::issues::list::ListArgs as IssuesListArgs;
+use crate::commands::issues::mute::MuteArgs;
+use crate::commands::issues::resolve::ResolveArgs;
 use crate::commands::issues::show::ShowArgs as IssuesShowArgs;
+use crate::commands::issues::unresolve::UnresolveArgs;
 use crate::commands::projects::list::ListArgs;
 use crate::commands::projects::show::ShowArgs;
 use crate::config::Secret;
@@ -91,7 +97,7 @@ pub enum Command {
         command: ProjectsCommand,
     },
 
-    /// List the issues of a project, or show issues with their latest event.
+    /// List, show and change the issues of a project, and read and write their comments.
     Issues {
         #[command(subcommand)]
         command: IssuesCommand,
@@ -125,4 +131,22 @@ pub enum IssuesCommand {
 
     /// Show one or more issues by id or short id, with the latest event, the stack trace and the code locations.
     Show(IssuesShowArgs),
+
+    /// Resolve one or more issues now, in a release, or in the next release.
+    Resolve(ResolveArgs),
+
+    /// Set one or more resolved or muted issues back to unresolved.
+    Unresolve(UnresolveArgs),
+
+    /// Mute one or more issues until an unresolve, until a time, or for a duration.
+    Mute(MuteArgs),
+
+    /// Set or remove the assignee of one or more issues.
+    Assign(AssignArgs),
+
+    /// Add a comment to an issue as the user of the token. Each call adds a new comment.
+    Comment(CommentArgs),
+
+    /// List the comments of an issue, oldest first.
+    Comments(CommentsArgs),
 }

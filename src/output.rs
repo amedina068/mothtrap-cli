@@ -258,8 +258,9 @@ pub fn envelope(command: &str, data: &Value, errors: &[ErrorItem]) -> Value {
 }
 
 /// The keys of the main record in the `data` of a show command, for example
-/// `{project, connection}` or the items `{issue, code_locations, ...}`.
-const RECORD_KEYS: [&str; 2] = ["project", "issue"];
+/// `{project, connection}`, the items `{issue, code_locations, ...}` or the
+/// `{comment}` of `issues comment`.
+const RECORD_KEYS: [&str; 3] = ["project", "issue", "comment"];
 
 /// The key of untrusted event data, and the key of its notice. The notice
 /// stays when `--fields` keeps the data.

@@ -1,16 +1,63 @@
-//! `mothtrap issues`: list the issues of a project, or show issues with
-//! their latest event.
+//! `mothtrap issues`: list, show and change the issues of a project, and
+//! read and write their comments.
 //!
 //! Server v0.6.0 takes only a numeric id in `/issues/{issue}`. Thus the CLI
 //! strips the prefix of a short id, for example `MOTH-123`, and sends the
 //! number. The issue id is unique in the instance, so the prefix adds nothing.
 //! Server slice S6 adds short ids in the paths.
 
+pub mod assign;
+pub mod change;
+pub mod comment;
+pub mod comments;
 pub mod list;
+pub mod mute;
+pub mod resolve;
 pub mod show;
+pub mod unresolve;
+
+use crate::error::{Error, Kind};
 
 /// The ability of each read route of this group.
 pub const ABILITY: &str = "issues:read";
+
+/// The ability of each write route of this group.
+pub const WRITE_ABILITY: &str = "issues:write";
+
+/// The id of each argument, with the text that the user gave. A bad id
+/// stops the command before the first request.
+pub fn parse_ids(inputs: &[String]) -> Result<Vec<(String, u64)>, Error> {
+    inputs
+        .iter()
+        .map(|input| {
+            let id = parse_issue_id(input).ok_or_else(|| invalid_id(input))?;
+            Ok((input.trim().to_owned(), id))
+        })
+        .collect()
+}
+
+/// The error for text that is not an issue id (exit 2).
+pub fn invalid_id(input: &str) -> Error {
+    Error::usage(
+        "invalid_issue_id",
+        format!("{} is not an issue id or a short id.", one_line(input)),
+        "Give the number of the issue, for example 123, or its short id, for example MOTH-123.",
+    )
+}
+
+/// The error for an issue that the token cannot see (exit 21). `input` is
+/// the id that the user gave.
+pub fn issue_not_found(input: &str) -> Error {
+    Error::new(
+        Kind::NotFound,
+        format!(
+            "No issue that the token can see has the id {} (HTTP 404).",
+            one_line(input)
+        ),
+        "Check the id. An issue of another organization also gives 404.",
+    )
+    .with_code("issue_not_found")
+}
 
 /// The issue id of a number or a short id. A short id is a prefix, a dash
 /// and the digits, for example `MOTH-123`. The prefix starts with a letter

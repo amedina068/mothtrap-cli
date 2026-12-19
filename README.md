@@ -14,6 +14,12 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
 | `mothtrap issues list` | List the issues of the project. Filter with `--status`, `--level`, `--env`, `--release`, `--tag KEY:VALUE` and `--query`, and set the order with `--sort`. Pages work as in `projects list`: `--all`, `--limit N` and `--cursor C`. |
 | `mothtrap issues show <ID>...` | Show one or more issues by id or short id (`MOTH-123`). Each issue comes with its latest event, the stack trace and `code_locations`. Add `--event UUID` to show another event of one issue. |
+| `mothtrap issues resolve <ID>...` | Resolve issues. Add `--in-release VERSION` or `--next-release` to resolve in a release. |
+| `mothtrap issues unresolve <ID>...` | Set resolved or muted issues back to unresolved. |
+| `mothtrap issues mute <ID>...` | Mute issues until an unresolve. Add `--for 24h` (`m`, `h`, `d` or `w`) or `--until TIME` to set the end. |
+| `mothtrap issues assign <ID>... --to <USER_ID\|me\|none>` | Set or remove the assignee. `me` needs server v0.7.0 or later. |
+| `mothtrap issues comment <ID> --body <TEXT\|->` | Add a comment as the user of the token. `--body -` reads the text from stdin. Each call adds a new comment. |
+| `mothtrap issues comments <ID>` | List the comments of an issue, oldest first. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -28,6 +34,8 @@ mothtrap projects list --all --fields id,slug,name
 mothtrap projects show shop
 mothtrap issues list --project shop --level error --sort events --limit 10
 mothtrap issues show MOTH-123 --fields id,title,code_locations
+mothtrap issues resolve MOTH-123 MOTH-124 --in-release shop@2.4.1
+git log -1 --format=%B | mothtrap issues comment MOTH-123 --body -
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
 mothtrap commands --json
@@ -69,6 +77,31 @@ Each filter flag of `issues list` maps to one parameter of the server:
 - `--fields` selects the fields of `issue`. Name `code_locations` or `untrusted_event_data` in `--fields` to keep them.
 
 If an id of `issues show` is not found, the CLI shows the other issues. Then `ok` is false, `errors` has one item for each missing id, and the exit code is 21. Another error, for example a rejected token, stops the command. The issues before it stay in `data`.
+
+### Issue changes
+
+`resolve`, `unresolve`, `mute` and `assign` take one or more ids. The CLI sends one `PATCH /api/v1/issues/{id}` for each id, in the order of the arguments. The body of each request:
+
+| Command | Body |
+|---|---|
+| `resolve` | `{"status": "resolved"}`, with `"in_release": "<VERSION>"` or `"in_next_release": true` |
+| `unresolve` | `{"status": "unresolved"}` |
+| `mute` | `{"status": "muted"}`, with `"muted_until": "<TIME>"` for `--for` or `--until` |
+| `assign` | `{"assignee_id": <USER_ID>}`, or `{"assignee_id": null}` for `none` |
+
+`data` is `{items}`, with one item for each id. An item that worked has `id`, `short_id`, `ok: true` and the changed fields, for example `status` and `muted_until`. An item that failed has `id`, `ok: false` and the `code` of its error in `error`. The full error is in `errors`.
+
+An error of one issue, for example a missing issue (404) or a refused value (422), does not stop the other ids. Another error, for example a rejected token, stops the batch. The ids after it have `error: "not_sent"`. If one or more ids fail, `ok` is false and the exit code is the code of the first error.
+
+The server does not tell when a change changes nothing, for example a resolve of a resolved issue. Such an item has `ok: true`, and the exit code is 0.
+
+`--for 24h` is the time now plus 24 hours, in UTC. The CLI sends it as `muted_until`.
+
+`assign --to me` reads the user of the token from `GET /api/v1/me`. Server v0.6.0 does not have this route, so the CLI stops with exit code 33. Then give the user id. The REST API does not take an email yet, so an email stops the command with exit code 2.
+
+`data` of `issues comment` is `{comment}`. `data` of `issues comments` is `{items}`. Each comment has `id`, `body`, `user {id, name}` and `created_at`. If a later server sends pages of comments, `issues comments` reads all the pages.
+
+These commands do not ask questions. If stdin is a terminal and prompts are off, `issues comment --body -` stops with exit code 2.
 
 ### Global flags
 
@@ -127,7 +160,6 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 | Group | Commands | Purpose |
 |---|---|---|
 | `auth` | `login`, `status`, `logout` | Store, show and remove the API token of an instance. |
-| `issues` | `resolve`, `unresolve`, `mute`, `assign`, `comment`, `comments` | Triage the issues of a project. |
 | `events` | `list`, `show` | Read the events of an issue. |
 | `releases` | `list` | List the releases of a project. |
 | `sourcemaps` | `upload`, `list` | Upload source maps for a release from CI. |

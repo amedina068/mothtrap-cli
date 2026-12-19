@@ -2,14 +2,20 @@
 source: src/commands/describe.rs
 expression: text
 ---
-COMMAND        WRITES  SUMMARY
-projects list  no      List the projects that the token can see, one page at a time or all of them
-projects show  no      Show one project by id or slug, with its connection values and masked keys
-issues list    no      List the issues of the project, with the filters of the dashboard
-issues show    no      Show one or more issues by id or short id, with the latest event, the stack trace and the code locations
-api            yes     Call any /api/v1 route with the token. The data is the answer body
-commands       no      Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes
-completion     no      Print the shell completion script for bash, zsh, fish or PowerShell
+COMMAND           WRITES  SUMMARY
+projects list     no      List the projects that the token can see, one page at a time or all of them
+projects show     no      Show one project by id or slug, with its connection values and masked keys
+issues list       no      List the issues of the project, with the filters of the dashboard
+issues show       no      Show one or more issues by id or short id, with the latest event, the stack trace and the code locations
+issues resolve    yes     Resolve one or more issues now, in a release, or in the next release
+issues unresolve  yes     Set one or more resolved or muted issues back to unresolved
+issues mute       yes     Mute one or more issues until an unresolve, until a time, or for a duration
+issues assign     yes     Set or remove the assignee of one or more issues
+issues comment    yes     Add a comment to an issue as the user of the token. Each call adds a new comment
+issues comments   no      List the comments of an issue, oldest first
+api               yes     Call any /api/v1 route with the token. The data is the answer body
+commands          no      Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes
+completion        no      Print the shell completion script for bash, zsh, fish or PowerShell
 
 Run mothtrap commands <NAME> for the details of one command.
 Run mothtrap commands --json for all the details as JSON.

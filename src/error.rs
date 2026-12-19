@@ -224,6 +224,19 @@ impl Error {
         self
     }
 
+    /// Puts `subject` and a colon before the message of each item, for
+    /// example the id of one issue in a batch.
+    #[must_use]
+    pub fn with_subject(mut self, subject: &str) -> Self {
+        self.message = format!("{subject}: {}", self.message);
+        if self.details_replace_main {
+            for detail in &mut self.details {
+                detail.message = format!("{subject}: {}", detail.message);
+            }
+        }
+        self
+    }
+
     /// A usage error (exit 2).
     pub fn usage(code: &'static str, message: impl Into<String>, fix: impl Into<String>) -> Self {
         Self::new(Kind::Usage, message, fix).with_code(code)
@@ -485,6 +498,21 @@ mod tests {
 
         let messages: Vec<String> = error.items().into_iter().map(|item| item.message).collect();
         assert_eq!(messages, ["name: Too long.", "name: Taken.", "slug: Bad slug."]);
+    }
+
+    #[test]
+    fn a_subject_goes_before_each_message() {
+        let validation = Error::from_status(
+            422,
+            "/issues/13",
+            br#"{"message":"Bad.","errors":{"in_release":["Too long."]}}"#,
+        )
+        .with_subject("MOTH-13");
+        let other = Error::from_status(500, "/issues/13", b"").with_subject("MOTH-13");
+
+        let messages: Vec<String> = validation.items().into_iter().map(|item| item.message).collect();
+        assert_eq!(messages, ["MOTH-13: in_release: Too long."]);
+        assert_eq!(other.message(), "MOTH-13: The server failed with HTTP 500.");
     }
 
     #[test]
