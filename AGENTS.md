@@ -11,10 +11,12 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 
 ## Project layout
 
-- `src/main.rs`: parses the arguments and returns an `ExitCode`.
+- `src/main.rs`: runs the guards, parses the arguments and returns an `ExitCode`.
 - `src/lib.rs`: `execute` runs one command and writes its result.
 - `src/cli.rs`: the clap tree and the global flags.
-- `src/commands/`: one module for each command. A command returns its `data` or an `Error`.
+- `src/registry.rs`: the command metadata registry. `commands --json`, the examples of `--help` and the skill generator read it.
+- `src/guard.rs`: the guards of decision D1 (a server command on the client, the client in the server image), and the clap errors in the envelope.
+- `src/commands/`: one module for each command. A command returns a `Reply` or an `Error`.
 - `src/output.rs`: the only module that writes to stdout and stderr. It has the JSON envelope, the TTY switch and `--fields`.
 - `src/error.rs`: the one error type. Each `Kind` has one exit code of section 3.2 of the plan.
 - `src/config.rs`: the URL, the token and the project from the flags, the env and the two config files.
@@ -23,6 +25,24 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 - `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
 - `.server-ref`: the server tag that CI tests against.
 
+## Add a command
+
+The registry is the one source of truth for each command. Clap gives the name path, the summary, the usage, the arguments and the flags. The `META` entry gives the other facts.
+
+1. Make a module in `src/commands/`, for example `src/commands/projects.rs`.
+2. Put the clap `Args` struct in the module. Write the summary as the doc comment of the variant in `src/cli.rs`.
+3. Put a `pub const META: Meta` in the same module, next to the `Args` struct.
+4. In `META`, set `path`, two or more `examples`, `endpoint`, `ability`, `data`, `exit_codes`, `writes` and `needs_person`.
+5. Add the variant to `Command` in `src/cli.rs`.
+6. Add `&module::META` to `REGISTRY` in `src/registry.rs`.
+7. Add the dispatch line to `execute` in `src/lib.rs`. Use `META.command()` as the envelope name.
+8. Run `cargo test`. Then accept the new `commands --json` snapshot with `INSTA_UPDATE=always cargo test` and read the diff.
+
+Do not write an `after_help` with examples in clap. The registry adds the examples of `META` to `--help`. A group command, for example `issues`, gets the first example of each command in the group.
+
+A test fails when a clap command has no `META` entry, or when an entry has no clap command. List `exit_codes` in the order of the table, and include `Kind::Usage`.
+
+## Rules
 ## Rules
 
 - One slice of the plan is one pull request to `main`.

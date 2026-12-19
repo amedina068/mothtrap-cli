@@ -10,20 +10,44 @@ use serde_json::Value;
 
 use super::Context;
 use crate::client::api_path;
-use crate::error::Error;
+use crate::error::{Error, Kind};
+use crate::registry::Meta;
 
-/// The `command` value of the envelope.
-pub const COMMAND: &str = "client.api";
+/// The registry entry of `mothtrap api`.
+pub const META: Meta = Meta {
+    path: &["api"],
+    examples: &[
+        "mothtrap api GET /projects",
+        "mothtrap api GET '/projects/1/issues?status=all' --paginate",
+        "mothtrap api PATCH /issues/42 -d '{\"status\":\"resolved\"}'",
+        "mothtrap api POST /issues/42/comments -d @comment.json",
+        "echo '{\"body\":\"Fixed.\"}' | mothtrap api POST /issues/42/comments -d -",
+    ],
+    endpoint: Some("any /api/v1 route"),
+    // The route decides the ability, so the entry names none.
+    ability: None,
+    data: "the answer body of the server, or one list of all the items with --paginate",
+    exit_codes: &[
+        Kind::Unexpected,
+        Kind::Usage,
+        Kind::Conflict,
+        Kind::NoCredentials,
+        Kind::TokenRejected,
+        Kind::MissingAbility,
+        Kind::RoleTooLow,
+        Kind::Validation,
+        Kind::NotFound,
+        Kind::Server,
+        Kind::Network,
+        Kind::RateLimited,
+        Kind::LocalFile,
+    ],
+    writes: true,
+    needs_person: false,
+};
 
 /// The arguments of `mothtrap api`.
 #[derive(Debug, Clone, Args)]
-#[command(after_help = "\
-Examples:
-  mothtrap api GET /projects
-  mothtrap api GET '/projects/1/issues?status=all' --paginate
-  mothtrap api PATCH /issues/42 -d '{\"status\":\"resolved\"}'
-  mothtrap api POST /issues/42/comments -d @comment.json
-  echo '{\"body\":\"Fixed.\"}' | mothtrap api POST /issues/42/comments -d -")]
 pub struct ApiArgs {
     /// The HTTP method: GET, POST, PUT, PATCH or DELETE.
     #[arg(value_name = "METHOD")]

@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::cli::GlobalArgs;
+use crate::commands::Reply;
 use crate::error::Error;
 
 /// The schema version of the envelope.
@@ -175,6 +176,19 @@ impl Output {
         match self.format {
             Format::Json => write_stdout(&envelope(command, &data, &[]).to_string()),
             Format::Text => write_stdout(&pretty(&data)),
+        }
+    }
+
+    /// Writes the reply of a command that worked. `--fields` applies to `data`.
+    pub fn reply(&self, command: &str, reply: Reply) {
+        match (reply, self.format) {
+            (Reply::Data(data) | Reply::Text { data, .. }, Format::Json) | (Reply::Data(data), Format::Text) => {
+                self.success(command, data);
+            }
+            (Reply::Text { text, .. }, Format::Text) => write_stdout(&text),
+            (Reply::Raw(text), _) => {
+                let _ = io::stdout().lock().write_all(text.as_bytes());
+            }
         }
     }
 

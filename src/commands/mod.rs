@@ -1,12 +1,30 @@
 //! The commands. Each command has its own module and returns its `data`, or
-//! an [`Error`]. `crate::run` writes the result.
+//! an [`Error`]. `crate::execute` writes the result.
+//!
+//! Each module also has a `META` entry for `crate::registry::REGISTRY`.
 
 pub mod api;
+pub mod completion;
+pub mod describe;
+
+use serde_json::Value;
 
 use crate::client::Client;
 use crate::config::{self, Flags, Lookup, Settings};
 use crate::error::Error;
 use crate::output::Output;
+
+/// The result of a command that worked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply {
+    /// The `data` of the envelope. Text mode prints it as pretty JSON.
+    Data(Value),
+    /// The `data` of the envelope, and the text that text mode prints.
+    Text { data: Value, text: String },
+    /// Text that goes to stdout as it is in each mode, for example a
+    /// completion script.
+    Raw(String),
+}
 
 /// What each command gets: the global flags and the output.
 #[derive(Debug)]

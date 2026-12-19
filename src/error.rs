@@ -98,6 +98,52 @@ impl Kind {
         }
     }
 
+    /// The meaning of the exit code, from the table of section 3.2 of the plan.
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Self::Unexpected => "Unexpected failure.",
+            Self::Usage => "Usage error: a bad flag, an unknown command, or a server command typed on the client.",
+            Self::Conflict => "Conflict with the server state.",
+            Self::NoCredentials => "No credentials.",
+            Self::TokenRejected => "Token rejected (401, expired).",
+            Self::MissingAbility => "The token lacks the ability.",
+            Self::RoleTooLow => "The organization role is too low.",
+            Self::PersonMustAct => "A person must act.",
+            Self::Validation => "Validation failed (422).",
+            Self::NotFound => "Not found (404).",
+            Self::MissingContext => "Missing context: no project found.",
+            Self::Refused => "Refused: a destructive action without --yes and no TTY.",
+            Self::Server => "Server error (5xx).",
+            Self::Network => "Network, TLS or timeout failure.",
+            Self::RateLimited => "Rate limited after the retries.",
+            Self::ServerTooOld => "The server is too old for this command.",
+            Self::LocalFile => "Local file error.",
+        }
+    }
+
+    /// What an agent does after this exit code, from section 3.2 of the plan.
+    pub const fn action(self) -> &'static str {
+        match self {
+            Self::Unexpected => "Report the errors to the user.",
+            Self::Usage => "Read --help or mothtrap commands --json.",
+            Self::Conflict => "Read the error, then decide.",
+            Self::NoCredentials => "Run mothtrap auth login.",
+            Self::TokenRejected => "Ask the user for a new token.",
+            Self::MissingAbility => "Ask for a token with the ability in fix.",
+            Self::RoleTooLow => "Tell the user.",
+            Self::PersonMustAct => "Show next (a URL or a command) to the user. Stop.",
+            Self::Validation => "Fix the arguments from errors.",
+            Self::NotFound => "Check the id. Do not list everything.",
+            Self::MissingContext => "Pass --project or write .mothtrap.json.",
+            Self::Refused => "Ask the user, then add --yes.",
+            Self::Server => "Retry once, then report.",
+            Self::Network => "Check --url and the proxy.",
+            Self::RateLimited => "Wait, then retry.",
+            Self::ServerTooOld => "Tell the user the minimum server version.",
+            Self::LocalFile => "Check the path in errors.",
+        }
+    }
+
     /// The default `code` of the envelope for this kind.
     pub const fn code(self) -> &'static str {
         match self {

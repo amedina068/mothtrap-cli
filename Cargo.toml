@@ -78,6 +78,8 @@ redundant_feature_names = "warn"
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
+# `mothtrap completion`. The license is MIT OR Apache-2.0 (deny.toml allows both).
+clap_complete = "4.6"
 # The REST client. The TLS choice of the server: rustls with the OS trust
 # store, and ring as the crypto provider (no aws-lc C build).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
