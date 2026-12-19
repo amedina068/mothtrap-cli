@@ -1,0 +1,57 @@
+---
+source: tests/issues.rs
+expression: "serde_json::to_string_pretty(&run.json()).expect(\"JSON\")"
+---
+{
+  "ok": false,
+  "command": "client.issues.show",
+  "schema": 1,
+  "data": {
+    "items": [
+      {
+        "issue": {
+          "short_id": "MOTH-12",
+          "title": "RuntimeException: Card declined"
+        },
+        "code_locations": [
+          {
+            "filename": "app/Services/Payments.php",
+            "abs_path": "/var/www/shop/app/Services/Payments.php",
+            "lineno": 44,
+            "function": "App\\Services\\Payments::charge",
+            "pre_context": [
+              "    $order = $this->orders->find($id);",
+              "    // Charge the card."
+            ],
+            "context_line": "    $this->payments->charge($order);",
+            "post_context": [
+              "    return redirect('/done');"
+            ]
+          },
+          {
+            "filename": "app/Http/Controllers/CheckoutController.php",
+            "abs_path": "/var/www/shop/app/Http/Controllers/CheckoutController.php",
+            "lineno": 31,
+            "function": "App\\Http\\Controllers\\CheckoutController::store",
+            "pre_context": [
+              "    $order = $this->orders->find($id);",
+              "    // Charge the card."
+            ],
+            "context_line": "    $this->payments->charge($order);",
+            "post_context": [
+              "    return redirect('/done');"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "errors": [
+    {
+      "code": "issue_not_found",
+      "message": "No issue that the token can see has the id 99 (HTTP 404).",
+      "fix": "Check the id. An issue of another organization also gives 404.",
+      "next": null
+    }
+  ]
+}

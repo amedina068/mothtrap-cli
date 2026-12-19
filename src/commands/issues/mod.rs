@@ -1,0 +1,94 @@
+//! `mothtrap issues`: list the issues of a project, or show issues with
+//! their latest event.
+//!
+//! Server v0.6.0 takes only a numeric id in `/issues/{issue}`. Thus the CLI
+//! strips the prefix of a short id, for example `MOTH-123`, and sends the
+//! number. The issue id is unique in the instance, so the prefix adds nothing.
+//! Server slice S6 adds short ids in the paths.
+
+pub mod list;
+pub mod show;
+
+/// The ability of each read route of this group.
+pub const ABILITY: &str = "issues:read";
+
+/// The issue id of a number or a short id. A short id is a prefix, a dash
+/// and the digits, for example `MOTH-123`. The prefix starts with a letter
+/// and has letters and digits only. The case does not matter. The server
+/// sets the prefix (`MOTHTRAP_ISSUE_PREFIX`) and no API route gives it, so
+/// the CLI accepts each prefix.
+pub fn parse_issue_id(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let digits = match text.split_once('-') {
+        Some((prefix, digits)) if is_prefix(prefix) => digits,
+        Some(_) => return None,
+        None => text,
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().filter(|id| *id > 0)
+}
+
+/// The prefix of a short id, for example `MOTH` of `MOTH-123`, or `None` for
+/// a plain number.
+pub fn short_id_prefix(text: &str) -> Option<&str> {
+    text.trim().split_once('-').map(|(prefix, _)| prefix)
+}
+
+fn is_prefix(text: &str) -> bool {
+    let mut characters = text.chars();
+    characters.next().is_some_and(|first| first.is_ascii_alphabetic())
+        && characters.all(|character| character.is_ascii_alphanumeric())
+}
+
+/// The text of a value from the server on one line, for the text output.
+/// Event data comes from the monitored app, so each control character
+/// becomes a space. A line break or an escape sequence then cannot change
+/// the terminal or start a line that looks like the output of the CLI.
+pub fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|character| if character.is_control() { ' ' } else { character })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_issue_id_is_a_number_or_a_short_id() {
+        assert_eq!(parse_issue_id("123"), Some(123));
+        assert_eq!(parse_issue_id(" 7 "), Some(7));
+        assert_eq!(parse_issue_id("MOTH-123"), Some(123));
+        assert_eq!(parse_issue_id("moth-123"), Some(123));
+        assert_eq!(parse_issue_id("SHOP2-9"), Some(9));
+        assert_eq!(parse_issue_id("x-1"), Some(1));
+    }
+
+    #[test]
+    fn other_text_is_not_an_issue_id() {
+        for text in [
+            "",
+            "0",
+            "MOTH-0",
+            "MOTH-",
+            "-12",
+            "12abc",
+            "MOTH-12-3",
+            "MOTH--1",
+            "MOTH-+1",
+            "2X-12",
+            "MO TH-1",
+            "MOTH 12",
+            "MOTH-99999999999999999999999",
+        ] {
+            assert_eq!(parse_issue_id(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn one_line_replaces_each_control_character() {
+        assert_eq!(one_line("a\nb\r\tc\u{1b}[31md"), "a b  c [31md");
+    }
+}

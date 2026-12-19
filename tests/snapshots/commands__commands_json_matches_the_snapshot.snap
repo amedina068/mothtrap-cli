@@ -26,6 +26,16 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "help": "The API token. Env: MOTHTRAP_TOKEN. Prefer the env, because other users can see a flag in the process list"
     },
     {
+      "name": "--project",
+      "short": null,
+      "value_name": "ID|SLUG",
+      "type": "string",
+      "values": [],
+      "default": null,
+      "required": false,
+      "help": "The id or the slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads \"project\" in .mothtrap.json"
+    },
+    {
       "name": "--json",
       "short": null,
       "value_name": null,
@@ -261,7 +271,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "values": [],
           "required": false,
           "multiple": false,
-          "help": "The id or the slug of the project. Digits only is an id. Without it, the CLI uses MOTHTRAP_PROJECT, then .mothtrap.json"
+          "help": "The id or the slug of the project. Digits only is an id. Without it, the CLI uses --project, then MOTHTRAP_PROJECT, then .mothtrap.json"
         }
       ],
       "flags": [
@@ -293,6 +303,209 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         12,
         21,
         22,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "issues list",
+      "command": "client.issues.list",
+      "summary": "List the issues of the project, with the filters of the dashboard",
+      "usage": "mothtrap issues list [OPTIONS]",
+      "arguments": [],
+      "flags": [
+        {
+          "name": "--status",
+          "short": null,
+          "value_name": "STATUS",
+          "type": "enum",
+          "values": [
+            "unresolved",
+            "resolved",
+            "muted",
+            "all"
+          ],
+          "default": null,
+          "required": false,
+          "help": "Keep the issues with this status. The server default is unresolved"
+        },
+        {
+          "name": "--level",
+          "short": null,
+          "value_name": "LEVEL",
+          "type": "enum",
+          "values": [
+            "fatal",
+            "critical",
+            "error",
+            "warning",
+            "info",
+            "debug"
+          ],
+          "default": null,
+          "required": false,
+          "help": "Keep the issues of this level. Repeat the flag to keep more levels"
+        },
+        {
+          "name": "--env",
+          "short": null,
+          "value_name": "ENV",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Keep the issues with an event in this environment"
+        },
+        {
+          "name": "--release",
+          "short": null,
+          "value_name": "VERSION",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Keep the issues with an event in this release version"
+        },
+        {
+          "name": "--tag",
+          "short": null,
+          "value_name": "KEY:VALUE",
+          "type": "list",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Keep the issues with an event that has this tag. Repeat the flag to need more tags. The server takes at most 3"
+        },
+        {
+          "name": "--query",
+          "short": null,
+          "value_name": "TEXT",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Keep the issues with this text in the title or the culprit. A short id, for example MOTH-123, also matches"
+        },
+        {
+          "name": "--sort",
+          "short": null,
+          "value_name": "SORT",
+          "type": "enum",
+          "values": [
+            "last_seen",
+            "first_seen",
+            "events",
+            "users"
+          ],
+          "default": null,
+          "required": false,
+          "help": "The order of the issues, always descending. The server default is last_seen"
+        },
+        {
+          "name": "--all",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Get all the pages. Then next_cursor is null"
+        },
+        {
+          "name": "--limit",
+          "short": null,
+          "value_name": "N",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The number of issues in each page of the server, from 1 to 100. The server default is 25"
+        },
+        {
+          "name": "--cursor",
+          "short": null,
+          "value_name": "CURSOR",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Start at this cursor: the next_cursor of an earlier page"
+        }
+      ],
+      "examples": [
+        "mothtrap issues list",
+        "mothtrap issues list --project shop --level error --sort events --limit 10",
+        "mothtrap issues list --status all --query MOTH-123 --fields id,short_id,title",
+        "mothtrap issues list --all --env production --release shop@2.4.0 --tag browser:Chrome"
+      ],
+      "endpoint": "GET /api/v1/projects/{project}/issues. A project slug first reads GET /api/v1/projects to find the id.",
+      "ability": "issues:read",
+      "data": "{items[{id, short_id, project_id, title, culprit, level, platform, status, is_regression, regressed_at, resolved_at, resolved_in_release, resolved_in_next_release, muted_until, first_seen, first_release, last_release, assignee{id, name}, last_seen, times_seen, users_seen}], next_cursor}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        20,
+        21,
+        22,
+        30,
+        31,
+        32,
+        40
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "issues show",
+      "command": "client.issues.show",
+      "summary": "Show one or more issues by id or short id, with the latest event, the stack trace and the code locations",
+      "usage": "mothtrap issues show [OPTIONS] <ID|SHORT-ID>...",
+      "arguments": [
+        {
+          "name": "ID|SHORT-ID",
+          "type": "list",
+          "values": [],
+          "required": true,
+          "multiple": true,
+          "help": "The id or the short id of each issue, for example 123 or MOTH-123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "--event",
+          "short": null,
+          "value_name": "UUID",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "Show this event of the issue, not the latest event. Give one issue only"
+        }
+      ],
+      "examples": [
+        "mothtrap issues show MOTH-123",
+        "mothtrap issues show 41 42 MOTH-43 --fields id,title,code_locations",
+        "mothtrap issues show MOTH-123 --event 0f3c2a4e-8d1b-4c3a-9e5f-1a2b3c4d5e6f"
+      ],
+      "endpoint": "GET /api/v1/issues/{issue}. The CLI strips the prefix of a short id and builds code_locations from the in-app frames.",
+      "ability": "issues:read",
+      "data": "{items[{issue{id, short_id, project_id, title, culprit, level, platform, status, is_regression, regressed_at, resolved_at, resolved_in_release, resolved_in_next_release, muted_until, first_seen, first_release, last_release, assignee{id, name}, last_seen, times_seen, users_seen}, code_locations[{filename, abs_path, lineno, colno, function, module, pre_context[], context_line, post_context[], source_url}], notice, untrusted_event_data{event, navigation, exceptions[{type, value, module, mechanism, frames[], raw_frames}], breadcrumbs[], tags[], user, request, contexts, laravel, tickets[], suspect_commits}}]}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        21,
         30,
         31,
         32,

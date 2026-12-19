@@ -15,7 +15,7 @@ pub mod registry;
 
 use std::process::ExitCode;
 
-use crate::cli::{Command, GlobalArgs, ProjectsCommand};
+use crate::cli::{Command, GlobalArgs, IssuesCommand, ProjectsCommand};
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
 use crate::error::{Error, Kind};
@@ -28,7 +28,7 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
         flags: Flags {
             url: global.url,
             token: global.token,
-            project: None,
+            project: global.project,
         },
         output,
     };
@@ -44,6 +44,16 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
                 block_on(commands::projects::show::run(args, &context)),
             ),
         },
+        Command::Issues { command } => match command {
+            IssuesCommand::List(args) => (
+                &commands::issues::list::META,
+                block_on(commands::issues::list::run(args, &context)),
+            ),
+            IssuesCommand::Show(args) => (
+                &commands::issues::show::META,
+                block_on(commands::issues::show::run(args, &context)),
+            ),
+        },
         Command::Api(args) => (
             &commands::api::META,
             block_on(commands::api::run(args, &context)).map(Reply::Data),
@@ -55,8 +65,9 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
     let name = meta.command();
     match result {
         Ok(reply) => {
+            let code = reply.exit_code();
             context.output.reply(&name, reply);
-            ExitCode::SUCCESS
+            ExitCode::from(code)
         }
         Err(error) => {
             context.output.failure(&name, &error);

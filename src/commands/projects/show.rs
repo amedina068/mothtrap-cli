@@ -8,11 +8,10 @@ use clap::Args;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 
-use super::{ABILITY, LIST_COMMAND};
-use crate::client::Client;
+use super::ABILITY;
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
-use crate::output::{self, ErrorItem};
+use crate::output;
 use crate::registry::Meta;
 
 /// The registry entry of `mothtrap projects show`.
@@ -55,7 +54,7 @@ pub const META: Meta = Meta {
     reason = "The doc comments are the help text, and the terminal shows backticks as they are."
 )]
 pub struct ShowArgs {
-    /// The id or the slug of the project. Digits only is an id. Without it, the CLI uses MOTHTRAP_PROJECT, then .mothtrap.json.
+    /// The id or the slug of the project. Digits only is an id. Without it, the CLI uses --project, then MOTHTRAP_PROJECT, then .mothtrap.json.
     #[arg(value_name = "ID|SLUG")]
     pub project: Option<String>,
 
@@ -67,34 +66,17 @@ pub struct ShowArgs {
 /// The characters at the start of a masked key that stay visible, as on the server.
 const VISIBLE_CHARACTERS: usize = 4;
 
-/// The page size of the slug lookup: the largest page of the server.
-const LOOKUP_PAGE_SIZE: u8 = 100;
-
 /// Runs the command. The data is `{project, connection}`.
 pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
     let settings = context.settings()?;
     let client = context.client_with(&settings)?;
-    let wanted = match &args.project {
-        Some(value) => value.trim().to_owned(),
-        None => settings
-            .project
-            .as_ref()
-            .map(|project| project.value.clone())
-            .ok_or_else(no_project)?,
-    };
-    if wanted.is_empty() {
-        return Err(no_project());
-    }
-
-    let id = match parse_id(&wanted) {
-        Some(id) => id,
-        None => find_by_slug(&client, &wanted).await?,
-    };
+    let wanted = super::wanted(args.project.as_deref(), &settings)?;
+    let id = super::resolve_id(&client, &wanted).await?;
     let body = client
         .send(Method::GET, &format!("/projects/{id}"), None)
         .await
         .map_err(|error| match error.kind() {
-            Kind::NotFound => id_not_found(id),
+            Kind::NotFound => super::id_not_found(id),
             _ => error,
         })?
         .json();
@@ -121,102 +103,6 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
     } else {
         Ok(Reply::Data(data))
     }
-}
-
-/// The id of a value with digits only.
-fn parse_id(value: &str) -> Option<u64> {
-    if value.bytes().all(|byte| byte.is_ascii_digit()) {
-        value.parse().ok().filter(|id| *id > 0)
-    } else {
-        None
-    }
-}
-
-/// Finds the id of the project with `slug` in each page of the list. The
-/// comparison ignores case. A slug is unique in one organization only, so
-/// two matches exit 2 with each choice.
-async fn find_by_slug(client: &Client, slug: &str) -> Result<u64, Error> {
-    let mut pages = client.pages(&format!("/projects?per_page={LOOKUP_PAGE_SIZE}"))?;
-    let mut matches = Vec::new();
-    while let Some(page) = pages.next().await? {
-        matches.extend(page.items.into_iter().filter(|item| {
-            item["slug"]
-                .as_str()
-                .is_some_and(|candidate| candidate.eq_ignore_ascii_case(slug))
-        }));
-    }
-
-    match matches.as_slice() {
-        [] => Err(slug_not_found(slug)),
-        [one] => one["id"].as_u64().ok_or_else(|| {
-            Error::new(
-                Kind::Unexpected,
-                format!("The project with the slug {slug} has no numeric id in the list."),
-                "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
-            )
-        }),
-        many => Err(ambiguous(slug, many)),
-    }
-}
-
-fn no_project() -> Error {
-    Error::new(
-        Kind::MissingContext,
-        "No project given.",
-        "Pass the id or the slug of a project, set MOTHTRAP_PROJECT, or add \"project\" to .mothtrap.json.",
-    )
-    .with_code("no_project")
-    .with_next(LIST_COMMAND)
-}
-
-fn slug_not_found(slug: &str) -> Error {
-    Error::new(
-        Kind::NotFound,
-        format!("No project that the token can see has the slug {slug}."),
-        "Check the slug. The project list shows the id and the slug of each project that the token can see.",
-    )
-    .with_code("project_not_found")
-    .with_next(LIST_COMMAND)
-}
-
-fn id_not_found(id: u64) -> Error {
-    Error::new(
-        Kind::NotFound,
-        format!("No project that the token can see has the id {id} (HTTP 404)."),
-        "Check the id. A project of another organization also gives 404.",
-    )
-    .with_code("project_not_found")
-    .with_next(LIST_COMMAND)
-}
-
-/// The error of a slug in two or more organizations. Each choice is one more
-/// item of `errors`, with the command that shows that project.
-fn ambiguous(slug: &str, matches: &[Value]) -> Error {
-    let choices = matches
-        .iter()
-        .map(|project| {
-            let id = output::cell(&project["id"]);
-            ErrorItem {
-                code: "project_choice".to_owned(),
-                message: format!(
-                    "Project {id}: {} in organization {}.",
-                    output::cell(&project["name"]),
-                    output::cell(&project["organization_id"])
-                ),
-                fix: "Use this id to show this project.".to_owned(),
-                next: Some(format!("mothtrap projects show {id}")),
-            }
-        })
-        .collect();
-    Error::usage(
-        "ambiguous_project",
-        format!(
-            "The slug {slug} matches {} projects in different organizations.",
-            matches.len()
-        ),
-        "Run the command again with the id of one project. The next items of errors list each project.",
-    )
-    .with_choices(choices)
 }
 
 /// Masks each full server token of the connection. The server sends the full
@@ -350,15 +236,6 @@ mod tests {
     #[test]
     fn the_text_shows_the_project_and_the_connection() {
         insta::assert_snapshot!(text(&data()));
-    }
-
-    #[test]
-    fn digits_only_is_an_id() {
-        assert_eq!(parse_id("42"), Some(42));
-        assert_eq!(parse_id("0"), None);
-        assert_eq!(parse_id("shop"), None);
-        assert_eq!(parse_id("4a"), None);
-        assert_eq!(parse_id("-4"), None);
     }
 
     #[test]

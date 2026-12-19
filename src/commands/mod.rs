@@ -6,6 +6,7 @@
 pub mod api;
 pub mod completion;
 pub mod describe;
+pub mod issues;
 pub mod projects;
 
 use serde_json::Value;
@@ -25,6 +26,25 @@ pub enum Reply {
     /// Text that goes to stdout as it is in each mode, for example a
     /// completion script.
     Raw(String),
+    /// A batch with one or more failed items. `data` keeps the items that
+    /// worked, and `errors` has the failures. The exit code is the code of
+    /// the first error.
+    Partial {
+        data: Value,
+        text: String,
+        errors: Vec<Error>,
+    },
+}
+
+impl Reply {
+    /// The exit code of the reply: 0, or the code of the first error of a
+    /// partial failure.
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::Partial { errors, .. } => errors.first().map_or(0, Error::exit_code),
+            _ => 0,
+        }
+    }
 }
 
 /// What each command gets: the global flags and the output.

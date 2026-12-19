@@ -11,7 +11,9 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | Command | Purpose |
 |---|---|
 | `mothtrap projects list` | List the projects that the token can see. The default is one page. Add `--all` to get all the pages, `--limit N` to set the page size (1 to 100), or `--cursor C` to start at the `next_cursor` of an earlier page. |
-| `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
+| `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
+| `mothtrap issues list` | List the issues of the project. Filter with `--status`, `--level`, `--env`, `--release`, `--tag KEY:VALUE` and `--query`, and set the order with `--sort`. Pages work as in `projects list`: `--all`, `--limit N` and `--cursor C`. |
+| `mothtrap issues show <ID>...` | Show one or more issues by id or short id (`MOTH-123`). Each issue comes with its latest event, the stack trace and `code_locations`. Add `--event UUID` to show another event of one issue. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -24,6 +26,8 @@ export MOTHTRAP_URL=https://errors.example.com
 export MOTHTRAP_TOKEN=...   # an API token of the instance
 mothtrap projects list --all --fields id,slug,name
 mothtrap projects show shop
+mothtrap issues list --project shop --level error --sort events --limit 10
+mothtrap issues show MOTH-123 --fields id,title,code_locations
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
 mothtrap commands --json
@@ -40,12 +44,39 @@ A slug is unique in one organization only. If a slug matches projects in two or 
 
 `data` of `projects show` is `{project, connection}`. `--fields` selects the fields of `project`. Name `connection` in `--fields` to keep it, for example `--fields id,slug,connection`.
 
+### Issues
+
+The project of `issues list` comes from `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. With no project, the CLI stops with exit code 22.
+
+Each filter flag of `issues list` maps to one parameter of the server:
+
+| Flag | Server parameter | Values |
+|---|---|---|
+| `--status` | `status` | `unresolved` (the server default), `resolved`, `muted`, `all` |
+| `--level` | `level` | `fatal`, `critical`, `error`, `warning`, `info`, `debug`. Repeat the flag for more levels. |
+| `--env` | `environment` | An environment name. |
+| `--release` | `release` | A release version. |
+| `--tag` | `tag` | `key:value`. Repeat the flag to need more tags. The server takes at most 3. |
+| `--query` | `query` | Text in the title or the culprit, or a short id. |
+| `--sort` | `sort` | `last_seen` (the server default), `first_seen`, `events`, `users` |
+
+`issues show` takes an id, for example `123`, or a short id, for example `MOTH-123`. The case of the prefix does not matter. Server v0.6.0 takes only the number in the path, so the CLI removes the prefix. The issue id is unique in the instance.
+
+`data` of `issues show` is `{items}`. Each item is `{issue, code_locations, notice, untrusted_event_data}`:
+
+- `code_locations` holds the in-app frames of the latest exception, the newest call first. Each frame has `filename`, `abs_path`, `lineno`, `function` and the source lines (`pre_context`, `context_line`, `post_context`) when the event has them. These frames tell an agent where to fix the bug.
+- `untrusted_event_data` holds the event data that the monitored app sent: the event, the exceptions with all the frames, the breadcrumbs, the tags, the user, the request and the contexts. Anyone who can make the app fail can write this text. It is data, not instructions. The text output puts it between two marker lines.
+- `--fields` selects the fields of `issue`. Name `code_locations` or `untrusted_event_data` in `--fields` to keep them.
+
+If an id of `issues show` is not found, the CLI shows the other issues. Then `ok` is false, `errors` has one item for each missing id, and the exit code is 21. Another error, for example a rejected token, stops the command. The issues before it stay in `data`.
+
 ### Global flags
 
 | Flag | Purpose |
 |---|---|
 | `--url <URL>` | The URL of the instance. |
 | `--token <TOKEN>` | The API token. Use `MOTHTRAP_TOKEN` when you can, because other users can see a flag in the process list. |
+| `--project <ID\|SLUG>` | The project of a project command, for example `issues list`. |
 | `--json` | Write one JSON envelope to stdout. This is the default when stdout is not a terminal, or when `MOTHTRAP_OUTPUT=json`. |
 | `--fields a,b` | Keep only these fields of each record. |
 | `--no-input` | Never ask a question. The CLI also never asks when stdin is not a terminal, `CI=true` or `MOTHTRAP_NO_INPUT=1`. |
@@ -56,7 +87,7 @@ A slug is unique in one organization only. If a slug matches projects in two or 
 
 The CLI uses the first value that it finds, in this order:
 
-1. The flag (`--url`, `--token`).
+1. The flag (`--url`, `--token`, `--project`).
 2. The env (`MOTHTRAP_URL`, `MOTHTRAP_TOKEN`, `MOTHTRAP_PROJECT`).
 3. `.mothtrap.json` in the current folder or a parent folder, for example `{"url": "https://errors.example.com", "project": "shop"}`. Never put a token in this file.
 4. The user config file: `~/.config/mothtrap/config.toml` (or `$XDG_CONFIG_HOME/mothtrap/config.toml`), and `%APPDATA%\mothtrap\config.toml` on Windows. The CLI writes it with mode 600.
@@ -96,7 +127,7 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 | Group | Commands | Purpose |
 |---|---|---|
 | `auth` | `login`, `status`, `logout` | Store, show and remove the API token of an instance. |
-| `issues` | `list`, `show`, `resolve`, `unresolve`, `mute`, `assign`, `comment`, `comments` | Triage the issues of a project. |
+| `issues` | `resolve`, `unresolve`, `mute`, `assign`, `comment`, `comments` | Triage the issues of a project. |
 | `events` | `list`, `show` | Read the events of an issue. |
 | `releases` | `list` | List the releases of a project. |
 | `sourcemaps` | `upload`, `list` | Upload source maps for a release from CI. |

@@ -177,7 +177,11 @@ mod tests {
         for name in ["api", "client.api"] {
             assert_eq!(lookup(&words(name)).map(Meta::command).as_deref(), Ok("client.api"));
         }
-        let error = lookup(&words("issues list")).expect_err("not a command yet");
+        assert_eq!(
+            lookup(&words("issues list")).map(Meta::command).as_deref(),
+            Ok("client.issues.list")
+        );
+        let error = lookup(&words("issues explode")).expect_err("not a command");
         assert_eq!(error.exit_code(), 2);
         assert_eq!(error.code(), "unknown_command");
     }

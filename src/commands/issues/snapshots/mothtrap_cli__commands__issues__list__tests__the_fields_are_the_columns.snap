@@ -1,0 +1,7 @@
+---
+source: src/commands/issues/list.rs
+expression: "text(&data(None), &fields)"
+---
+ID  TITLE
+12  RuntimeException: Card declined
+9   TypeError: x is undefined at line 2 [31m
