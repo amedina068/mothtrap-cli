@@ -12,8 +12,13 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 ## Project layout
 
 - `src/main.rs`: parses the arguments and returns an `ExitCode`.
-- `src/cli.rs`: the clap tree.
-- `src/output.rs`: the only module that writes to stdout.
+- `src/lib.rs`: `execute` runs one command and writes its result.
+- `src/cli.rs`: the clap tree and the global flags.
+- `src/commands/`: one module for each command. A command returns its `data` or an `Error`.
+- `src/output.rs`: the only module that writes to stdout and stderr. It has the JSON envelope, the TTY switch and `--fields`.
+- `src/error.rs`: the one error type. Each `Kind` has one exit code of section 3.2 of the plan.
+- `src/config.rs`: the URL, the token and the project from the flags, the env and the two config files.
+- `src/client.rs`: the HTTP client: the token, the retry on `429` and the cursor pages.
 - `tests/`: the tests that run the real binary.
 - `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
 - `.server-ref`: the server tag that CI tests against.

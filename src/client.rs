@@ -1,0 +1,532 @@
+//! The HTTP client of the Mothtrap REST API (`/api/v1`).
+//!
+//! - TLS is rustls with the ring provider and the OS trust store, the same
+//!   choice as the server.
+//! - The proxy comes from `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`.
+//! - A `429` waits for `Retry-After`, at most 3 tries in total.
+//! - The client does not follow redirects. A redirect can drop the token or
+//!   send it to a host that the user did not name.
+
+use std::collections::HashSet;
+use std::error::Error as _;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, RETRY_AFTER};
+use reqwest::{Method, StatusCode, Url};
+use serde_json::{Value, json};
+
+use crate::config::Secret;
+use crate::error::{Error, Kind};
+use crate::output::Messages;
+
+/// The `User-Agent` of each request.
+pub const USER_AGENT: &str = concat!("mothtrap-cli/", env!("CARGO_PKG_VERSION"));
+
+/// The header with the server version. Server v0.7.0 adds it. An older server
+/// does not send it.
+pub const VERSION_HEADER: &str = "mothtrap-version";
+
+/// The prefix of each REST route.
+pub const API_PREFIX: &str = "/api/v1";
+
+/// The rules for a `429` answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RetryPolicy {
+    /// The tries in total, the first try included.
+    pub max_tries: u32,
+    /// A longer `Retry-After` stops at once with exit 32.
+    pub max_wait: Duration,
+    /// The wait when the server sends no `Retry-After`.
+    pub default_wait: Duration,
+}
+
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        Self {
+            max_tries: 3,
+            max_wait: Duration::from_secs(60),
+            default_wait: Duration::from_secs(1),
+        }
+    }
+}
+
+/// A success answer (`2xx`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Response {
+    pub status: u16,
+    pub body: Vec<u8>,
+    /// The `Mothtrap-Version` header, if the server sent it.
+    pub server_version: Option<String>,
+}
+
+impl Response {
+    /// The body as JSON. An empty body gives null. A body that is not JSON
+    /// gives a string.
+    pub fn json(&self) -> Value {
+        if self.body.iter().all(u8::is_ascii_whitespace) {
+            return Value::Null;
+        }
+        serde_json::from_slice(&self.body)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&self.body).into_owned()))
+    }
+}
+
+/// The client of one instance, with one token.
+#[derive(Debug)]
+pub struct Client {
+    http: reqwest::Client,
+    base: String,
+    token: Secret,
+    retry: RetryPolicy,
+    messages: Messages,
+    server_version: OnceLock<String>,
+}
+
+impl Client {
+    /// A client for the instance at `url`, for example `https://errors.example.com`.
+    pub fn new(url: &str, token: Secret, messages: Messages) -> Result<Self, Error> {
+        let base = base_url(url)?;
+        install_crypto_provider();
+        let http = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|error| {
+                Error::new(
+                    Kind::Unexpected,
+                    format!("The CLI cannot start its HTTP client ({}).", error_chain(&error)),
+                    "Report this problem to the Mothtrap CLI project.",
+                )
+            })?;
+        Ok(Self {
+            http,
+            base,
+            token,
+            retry: RetryPolicy::default(),
+            messages,
+            server_version: OnceLock::new(),
+        })
+    }
+
+    /// Replaces the retry rules.
+    #[must_use]
+    pub fn with_retry(mut self, retry: RetryPolicy) -> Self {
+        self.retry = retry;
+        self
+    }
+
+    /// The first `Mothtrap-Version` header that the server sent, if any.
+    pub fn server_version(&self) -> Option<&str> {
+        self.server_version.get().map(String::as_str)
+    }
+
+    /// Sends one request to `path` under `/api/v1`. `path` can have a query.
+    /// A non-success status gives the error of [`Error::from_status`].
+    pub async fn send(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Response, Error> {
+        let path = api_path(path)?;
+        let url = self.url(&path)?;
+        self.send_url(method, url, &path, body).await
+    }
+
+    /// The cursor pages of a list route, for example `/projects/1/issues?status=all`.
+    pub fn pages(&self, path: &str) -> Result<Pages<'_>, Error> {
+        let path = api_path(path)?;
+        let url = self.url(&path)?;
+        Ok(Pages {
+            client: self,
+            url,
+            path,
+            cursor: None,
+            seen: HashSet::new(),
+            done: false,
+        })
+    }
+
+    fn url(&self, path: &str) -> Result<Url, Error> {
+        Url::parse(&format!("{}{API_PREFIX}{path}", self.base)).map_err(|error| {
+            Error::usage(
+                "invalid_path",
+                format!("The path {path} does not make a valid URL ({error})."),
+                "Give a path such as /projects or /issues/42.",
+            )
+        })
+    }
+
+    async fn send_url(&self, method: Method, url: Url, path: &str, body: Option<&Value>) -> Result<Response, Error> {
+        let body = body.map(|value| value.to_string().into_bytes());
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let mut request = self
+                .http
+                .request(method.clone(), url.clone())
+                .bearer_auth(self.token.expose())
+                .header(ACCEPT, "application/json");
+            if let Some(body) = &body {
+                request = request.header(CONTENT_TYPE, "application/json").body(body.clone());
+            }
+            self.messages.detail(&format!("> {method} {url}"));
+            self.messages.detail("> authorization: Bearer [redacted]");
+
+            let response = request
+                .send()
+                .await
+                .map_err(|error| network_error(&self.base, &error))?;
+            let status = response.status();
+            let server_version = header_text(response.headers(), VERSION_HEADER);
+            if let Some(version) = &server_version {
+                let _ = self.server_version.set(version.clone());
+            }
+            self.messages.detail(&match &server_version {
+                Some(version) => format!("< {status}, Mothtrap-Version {version}"),
+                None => format!("< {status}, no Mothtrap-Version header"),
+            });
+
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                let wait = retry_after(response.headers()).unwrap_or(self.retry.default_wait);
+                if tries >= self.retry.max_tries || wait > self.retry.max_wait {
+                    return Err(Error::rate_limited(tries, Some(wait)));
+                }
+                self.messages.info(&format!(
+                    "The server rate limit is active. The CLI waits {} s, then sends try {} of {}.",
+                    wait.as_secs(),
+                    tries + 1,
+                    self.retry.max_tries
+                ));
+                tokio::time::sleep(wait).await;
+                continue;
+            }
+
+            let bytes = response
+                .bytes()
+                .await
+                .map_err(|error| network_error(&self.base, &error))?;
+            if !status.is_success() {
+                return Err(Error::from_status(status.as_u16(), path, &bytes));
+            }
+            return Ok(Response {
+                status: status.as_u16(),
+                body: bytes.to_vec(),
+                server_version,
+            });
+        }
+    }
+}
+
+/// One page of a list route: `{data: [...], meta: {next_cursor, ...}}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    pub items: Vec<Value>,
+    pub meta: Value,
+    pub next_cursor: Option<String>,
+}
+
+/// The pages of a list route. Each call to [`Pages::next`] sends one request
+/// with the cursor of the page before.
+#[derive(Debug)]
+pub struct Pages<'a> {
+    client: &'a Client,
+    url: Url,
+    path: String,
+    cursor: Option<String>,
+    seen: HashSet<String>,
+    done: bool,
+}
+
+impl Pages<'_> {
+    /// The next page, or `None` after the last page.
+    pub async fn next(&mut self) -> Result<Option<Page>, Error> {
+        if self.done {
+            return Ok(None);
+        }
+        let mut url = self.url.clone();
+        if let Some(cursor) = &self.cursor {
+            set_query(&mut url, "cursor", cursor);
+        }
+        let response = self.client.send_url(Method::GET, url, &self.path, None).await?;
+        let mut body = response.json();
+        let Some(items) = body.get_mut("data").and_then(Value::as_array_mut).map(std::mem::take) else {
+            return Err(Error::usage(
+                "not_a_list",
+                format!(
+                    "The answer of {} is not a list page with \"data\" and \"meta\".",
+                    self.path
+                ),
+                "Use --paginate only with a list route, for example /projects.",
+            ));
+        };
+        let meta = body.get_mut("meta").map(Value::take).unwrap_or(Value::Null);
+        let next_cursor = meta
+            .get("next_cursor")
+            .and_then(Value::as_str)
+            .filter(|cursor| !cursor.is_empty())
+            .map(str::to_owned);
+
+        match &next_cursor {
+            Some(cursor) if !self.seen.insert(cursor.clone()) => {
+                return Err(Error::new(
+                    Kind::Unexpected,
+                    format!("The server sent the same cursor two times for {}.", self.path),
+                    "Report this problem to the administrator of the instance.",
+                ));
+            }
+            Some(cursor) => self.cursor = Some(cursor.clone()),
+            None => self.done = true,
+        }
+        Ok(Some(Page {
+            items,
+            meta,
+            next_cursor,
+        }))
+    }
+
+    /// All the items of all the pages, as `{data: [...], meta: <meta of the last page>}`.
+    pub async fn collect(mut self) -> Result<Value, Error> {
+        let mut items = Vec::new();
+        let mut meta = Value::Null;
+        while let Some(page) = self.next().await? {
+            items.extend(page.items);
+            meta = page.meta;
+        }
+        Ok(json!({"data": items, "meta": meta}))
+    }
+}
+
+/// Installs ring as the process TLS provider, as the server does
+/// (laravel-rust-core `tls.rs`). reqwest has no provider of its own here,
+/// because the aws-lc C build makes the cross builds slow and fragile.
+#[expect(
+    deprecated,
+    reason = "rustls 0.23.48 deprecates the ring provider for its lack of post-quantum key exchange. The server makes the same choice."
+)]
+fn install_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // A parallel install can win the race. Its provider is the same.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
+/// The API path for a user path: `/projects`, `projects` and
+/// `/api/v1/projects` all give `/projects`. A full URL is an error, so the
+/// token never goes to another host.
+pub fn api_path(input: &str) -> Result<String, Error> {
+    let input = input.trim();
+    if input.contains("://") || input.starts_with("//") {
+        return Err(Error::usage(
+            "invalid_path",
+            format!("{input} is a full URL. The api command takes a path under /api/v1."),
+            "Give only the path, for example /projects. Set the instance with --url.",
+        ));
+    }
+    let path = input.strip_prefix('/').unwrap_or(input);
+    let path = match path.strip_prefix(&API_PREFIX[1..]) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') || rest.starts_with('?') => rest,
+        _ => path,
+    };
+    let path = path.strip_prefix('/').unwrap_or(path);
+    if path.is_empty() || path.starts_with('?') {
+        return Err(Error::usage(
+            "invalid_path",
+            "The path is empty.",
+            "Give a path under /api/v1, for example /projects.",
+        ));
+    }
+    Ok(format!("/{path}"))
+}
+
+/// Checks the instance URL and removes the trailing slash.
+fn base_url(url: &str) -> Result<String, Error> {
+    let invalid = |reason: &str| {
+        Error::usage(
+            "invalid_url",
+            format!("The Mothtrap URL {url} is not valid: {reason}."),
+            "Give the address of the instance, for example https://errors.example.com.",
+        )
+    };
+    let parsed = Url::parse(url.trim()).map_err(|error| invalid(&error.to_string()))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(invalid("the scheme is not http or https"));
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(invalid("it has a query or a fragment"));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(invalid("it has a user name or a password"));
+    }
+    Ok(parsed.as_str().trim_end_matches('/').to_owned())
+}
+
+/// Replaces the value of `key` in the query of `url`.
+fn set_query(url: &mut Url, key: &str, value: &str) {
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(name, _)| name != key)
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    url.query_pairs_mut().clear().extend_pairs(kept).append_pair(key, value);
+}
+
+fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(name)?
+        .to_str()
+        .ok()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+/// The `Retry-After` header in seconds. The CLI does not read the date form.
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    header_text(headers, RETRY_AFTER.as_str())?
+        .parse::<u64>()
+        .ok()
+        .map(Duration::from_secs)
+}
+
+fn network_error(base: &str, error: &reqwest::Error) -> Error {
+    let detail = error_chain(error);
+    if error.is_timeout() {
+        Error::new(
+            Kind::Network,
+            format!("The request to {base} timed out ({detail})."),
+            "Check that the instance runs, then check --url and the proxy settings (HTTPS_PROXY).",
+        )
+        .with_code("timeout")
+    } else {
+        Error::new(
+            Kind::Network,
+            format!("Cannot reach {base} ({detail})."),
+            "Check --url, the network, the TLS certificate and the proxy settings (HTTPS_PROXY).",
+        )
+    }
+}
+
+/// The text of an error and of its sources, for example "error sending
+/// request: client error (Connect): Connection refused".
+fn error_chain(error: &reqwest::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        let cause_text = cause.to_string();
+        if !text.contains(&cause_text) {
+            text.push_str(": ");
+            text.push_str(&cause_text);
+        }
+        source = cause.source();
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn api_path_accepts_the_short_and_the_long_forms() {
+        for input in [
+            "/projects",
+            "projects",
+            "/api/v1/projects",
+            "api/v1/projects",
+            " /projects ",
+        ] {
+            assert_eq!(api_path(input).expect("a path"), "/projects", "{input}");
+        }
+        assert_eq!(
+            api_path("/projects?per_page=5").expect("a path"),
+            "/projects?per_page=5"
+        );
+        assert_eq!(api_path("/api/v1x").expect("a path"), "/api/v1x");
+    }
+
+    #[test]
+    fn api_path_refuses_a_full_url_and_an_empty_path() {
+        for input in [
+            "https://evil.example/api/v1/projects",
+            "//evil.example/x",
+            "",
+            "/",
+            "/api/v1",
+            "?a=1",
+        ] {
+            assert_eq!(api_path(input).expect_err("an error").exit_code(), 2, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn base_url_needs_http_or_https_with_no_credentials() {
+        assert_eq!(
+            base_url("https://errors.example.com/").expect("valid"),
+            "https://errors.example.com"
+        );
+        assert_eq!(
+            base_url("http://localhost:8080").expect("valid"),
+            "http://localhost:8080"
+        );
+        assert_eq!(
+            base_url("https://example.com/mothtrap/").expect("valid"),
+            "https://example.com/mothtrap"
+        );
+        for url in [
+            "ftp://example.com",
+            "example.com",
+            "https://user:pass@example.com",
+            "https://x.example/?a=1",
+        ] {
+            assert_eq!(base_url(url).expect_err("invalid").exit_code(), 2, "{url}");
+        }
+    }
+
+    #[test]
+    fn set_query_replaces_the_cursor() {
+        let mut url = Url::parse("https://x.example/api/v1/issues?status=all&cursor=old").expect("a URL");
+
+        set_query(&mut url, "cursor", "new");
+
+        assert_eq!(url.query(), Some("status=all&cursor=new"));
+    }
+
+    #[test]
+    fn retry_after_reads_seconds_only() {
+        let mut headers = HeaderMap::new();
+        headers.insert(RETRY_AFTER, "7".parse().expect("a header value"));
+        assert_eq!(retry_after(&headers), Some(Duration::from_secs(7)));
+
+        headers.insert(
+            RETRY_AFTER,
+            "Wed, 21 Oct 2026 07:28:00 GMT".parse().expect("a header value"),
+        );
+        assert_eq!(retry_after(&headers), None);
+    }
+
+    #[test]
+    fn the_response_body_becomes_json_null_or_text() {
+        let response = |body: &str| Response {
+            status: 200,
+            body: body.as_bytes().to_vec(),
+            server_version: None,
+        };
+
+        assert_eq!(response(r#"{"a":1}"#).json(), json!({"a": 1}));
+        assert_eq!(response("").json(), Value::Null);
+        assert_eq!(response("plain").json(), json!("plain"));
+    }
+
+    #[test]
+    fn the_debug_text_of_a_client_hides_the_token() {
+        let client = Client::new(
+            "https://errors.example.com",
+            Secret::new("9|hidden-token-value"),
+            Messages::default(),
+        )
+        .expect("a client");
+
+        let text = format!("{client:?}");
+
+        assert!(!text.contains("hidden-token"), "{text}");
+    }
+}

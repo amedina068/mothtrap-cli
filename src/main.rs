@@ -1,27 +1,27 @@
 //! The `mothtrap` binary: the client CLI of Mothtrap.
 
-mod cli;
-mod output;
-
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, error::ErrorKind};
-
-use crate::cli::Cli;
+use mothtrap_cli::cli::Cli;
+use mothtrap_cli::output;
 
 fn main() -> ExitCode {
     match Cli::try_parse() {
-        Ok(cli) => run(&cli),
+        Ok(cli) => run(cli),
         Err(error) => report(&error),
     }
 }
 
-fn run(cli: &Cli) -> ExitCode {
+fn run(cli: Cli) -> ExitCode {
     if cli.version {
         output::line(&format!("mothtrap {}", env!("CARGO_PKG_VERSION")));
         return ExitCode::SUCCESS;
     }
-    report(&Cli::command().error(ErrorKind::MissingSubcommand, "no command given"))
+    match cli.command {
+        Some(command) => mothtrap_cli::execute(&command, cli.global),
+        None => report(&Cli::command().error(ErrorKind::MissingSubcommand, "no command given")),
+    }
 }
 
 /// Prints a clap error, or the help text, and returns the exit code of clap:

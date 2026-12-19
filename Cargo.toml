@@ -26,8 +26,9 @@ unused_lifetimes = "warn"
 trivial_numeric_casts = "warn"
 elided_lifetimes_in_paths = "warn"
 
-# print_stdout warns in every module. Only src/output.rs allows it, because
-# the CLI writes stdout in one place.
+# print_stdout and print_stderr warn in every module. The CLI writes stdout
+# and stderr only in src/output.rs, with writeln!, so a closed pipe does not
+# panic.
 [lints.clippy]
 correctness = { level = "deny", priority = -1 }
 suspicious = { level = "warn", priority = -1 }
@@ -77,6 +78,17 @@ redundant_feature_names = "warn"
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
+# The REST client. The TLS choice of the server: rustls with the OS trust
+# store, and ring as the crypto provider (no aws-lc C build).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order keeps the key order of the envelope and of the server answers.
+serde_json = { version = "1", features = ["preserve_order"] }
+# One thread: the CLI sends one request at a time. `time` gives the 429 wait.
+tokio = { version = "1", features = ["rt", "time"] }
+# The user config file.
+toml = "1"
 
 # The release binary.
 # - `lto` and `codegen-units` trade a longer build for a smaller and faster binary.
@@ -87,3 +99,11 @@ lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
 overflow-checks = true
+
+[dev-dependencies]
+# The envelope snapshots (section 7.2 of the plan).
+insta = "1.49"
+tempfile = "3.27"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# The fake Mothtrap server of the tests.
+wiremock = "0.6.5"
