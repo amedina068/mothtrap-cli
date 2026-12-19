@@ -1,0 +1,89 @@
+[package]
+name = "mothtrap-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "The client CLI of Mothtrap, the self-hosted error tracker"
+repository = "https://github.com/amedina068/mothtrap-cli"
+readme = "README.md"
+keywords = ["mothtrap", "error-tracking", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "mothtrap"
+path = "src/main.rs"
+
+# The lints of the server repo (rustybar), with the same levels.
+[lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+non_ascii_idents = "deny"
+unused_qualifications = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+elided_lifetimes_in_paths = "warn"
+
+# print_stdout warns in every module. Only src/output.rs allows it, because
+# the CLI writes stdout in one place.
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+similar_names = "allow"
+map_unwrap_or = "allow"
+single_match_else = "allow"
+too_many_lines = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+redundant_clone = "warn"
+needless_collect = "warn"
+or_fun_call = "warn"
+significant_drop_in_scrutinee = "warn"
+collection_is_never_read = "warn"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "warn"
+panic = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+exit = "warn"
+mem_forget = "warn"
+get_unwrap = "warn"
+let_underscore_future = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+str_to_string = "warn"
+infinite_loop = "warn"
+self_named_module_files = "warn"
+iter_over_hash_type = "warn"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+wildcard_dependencies = "warn"
+negative_feature_names = "warn"
+redundant_feature_names = "warn"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+
+# The release binary.
+# - `lto` and `codegen-units` trade a longer build for a smaller and faster binary.
+# - `strip = "debuginfo"` keeps the symbol table, so a backtrace shows the function names.
+# - `overflow-checks`: an integer overflow panics and does not wrap to a wrong length or count.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+overflow-checks = true

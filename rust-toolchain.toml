@@ -1,0 +1,6 @@
+# The toolchain of the checks. CI uses the same version (RUST_TOOLCHAIN in
+# ci.yml and audit.yml). The MSRV job checks rust-version of Cargo.toml.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

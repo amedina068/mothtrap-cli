@@ -1,0 +1,56 @@
+name: Dependency audit
+
+# Checks Cargo.lock against the RustSec advisory database. A new advisory
+# for a crate stops the build.
+#
+# - Each push to main and each pull request runs the audit.
+# - Each Monday, the audit runs on main, because a new advisory can come
+#   out for a lock file that did not change.
+# - A release workflow can call this workflow before it builds.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.100.1"
+  CARGO_AUDIT_VERSION: "0.23.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+
+      # The key has the exact cargo-audit version, so a version change
+      # builds a new binary.
+      - name: Restore the cargo-audit binary
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-${{ runner.os }}-${{ env.CARGO_AUDIT_VERSION }}-${{ env.RUST_TOOLCHAIN }}
+
+      - name: Install cargo-audit
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+
+      # --deny warnings also stops the build for an unmaintained or a
+      # yanked crate.
+      - name: Audit Cargo.lock
+        run: cargo audit --deny warnings
