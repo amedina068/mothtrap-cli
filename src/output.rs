@@ -165,6 +165,12 @@ impl Output {
         self.messages
     }
 
+    /// The names of `--fields`. A command can use them for the columns of a
+    /// text table.
+    pub fn fields(&self) -> &[String] {
+        &self.fields
+    }
+
     /// True when the command can ask a person a question.
     pub fn can_prompt(&self) -> bool {
         self.prompt
@@ -224,10 +230,14 @@ pub fn envelope(command: &str, data: &Value, errors: &[ErrorItem]) -> Value {
     })
 }
 
+/// The key of the main record in the `data` of a show command, for example
+/// `{project, connection}`.
+const RECORD_KEY: &str = "project";
+
 /// Keeps only `fields` in each record of `data`. No fields keeps everything.
 ///
 /// The records are the items of a list, the items of `items` or `data` in an
-/// object, or the object itself.
+/// object, the `project` object of a show command, or the object itself.
 pub fn select_fields(data: Value, fields: &[String]) -> Value {
     if fields.is_empty() {
         return data;
@@ -248,10 +258,71 @@ pub fn select_fields(data: Value, fields: &[String]) -> Value {
                     return Value::Object(object);
                 }
             }
+            if object.get(RECORD_KEY).is_some_and(Value::is_object) {
+                return Value::Object(select_in_record(object, fields));
+            }
             let kept: Map<String, Value> = object.into_iter().filter(|(key, _)| fields.contains(key)).collect();
             Value::Object(kept)
         }
         other => other,
+    }
+}
+
+/// Applies `fields` to the main record of a show command. The other top-level
+/// keys stay only when `fields` names them, for example `connection`.
+fn select_in_record(object: Map<String, Value>, fields: &[String]) -> Map<String, Value> {
+    object
+        .into_iter()
+        .filter_map(|(key, value)| {
+            if fields.contains(&key) {
+                Some((key, value))
+            } else if key == RECORD_KEY {
+                Some((key, select_fields(value, fields)))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// A text table with a header row. Two spaces separate the columns, and the
+/// last column has no padding.
+pub fn table(headers: &[String], rows: &[Vec<String>]) -> String {
+    let mut widths: Vec<usize> = headers.iter().map(|header| header.chars().count()).collect();
+    for row in rows {
+        for (index, cell) in row.iter().enumerate() {
+            if let Some(width) = widths.get_mut(index) {
+                *width = (*width).max(cell.chars().count());
+            }
+        }
+    }
+    let line = |cells: &[String]| {
+        let last = cells.len().saturating_sub(1);
+        let mut text = String::new();
+        for (index, cell) in cells.iter().enumerate() {
+            if index == last {
+                text.push_str(cell);
+            } else {
+                let width = widths.get(index).copied().unwrap_or_default();
+                let padding = width.saturating_sub(cell.chars().count());
+                text.push_str(cell);
+                text.push_str(&" ".repeat(padding + 2));
+            }
+        }
+        text
+    };
+    let mut lines = vec![line(headers)];
+    lines.extend(rows.iter().map(|row| line(row)));
+    lines.join("\n")
+}
+
+/// The text of one JSON value in a table cell: a string as it is, null as
+/// `-`, and other values as JSON.
+pub fn cell(value: &Value) -> String {
+    match value {
+        Value::Null => "-".to_owned(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
     }
 }
 
@@ -359,6 +430,39 @@ mod tests {
         let data = json!({"data": {"id": 1, "name": "a"}});
 
         assert_eq!(select_fields(data, &fields(&["name"])), json!({"data": {"name": "a"}}));
+    }
+
+    #[test]
+    fn fields_apply_to_the_project_of_a_show_command() {
+        let data = json!({"project": {"id": 1, "name": "a"}, "connection": {"id": 1}});
+
+        assert_eq!(
+            select_fields(data.clone(), &fields(&["id"])),
+            json!({"project": {"id": 1}})
+        );
+        assert_eq!(
+            select_fields(data, &fields(&["name", "connection"])),
+            json!({"project": {"name": "a"}, "connection": {"id": 1}})
+        );
+    }
+
+    #[test]
+    fn a_table_pads_each_column_but_the_last() {
+        let headers = fields(&["ID", "SLUG", "NAME"]);
+        let rows = vec![fields(&["1", "shop", "Shop"]), fields(&["12", "b", "Blog app"])];
+
+        assert_eq!(
+            table(&headers, &rows),
+            "ID  SLUG  NAME\n1   shop  Shop\n12  b     Blog app"
+        );
+    }
+
+    #[test]
+    fn a_cell_shows_null_as_a_dash() {
+        assert_eq!(cell(&Value::Null), "-");
+        assert_eq!(cell(&json!("a")), "a");
+        assert_eq!(cell(&json!(7)), "7");
+        assert_eq!(cell(&json!(["x"])), r#"["x"]"#);
     }
 
     #[test]

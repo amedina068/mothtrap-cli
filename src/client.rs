@@ -237,6 +237,14 @@ pub struct Pages<'a> {
 }
 
 impl Pages<'_> {
+    /// Starts at `cursor`, the `next_cursor` of an earlier page. `None` starts
+    /// at the first page.
+    #[must_use]
+    pub fn starting_at(mut self, cursor: Option<&str>) -> Self {
+        self.cursor = cursor.map(str::to_owned);
+        self
+    }
+
     /// The next page, or `None` after the last page.
     pub async fn next(&mut self) -> Result<Option<Page>, Error> {
         if self.done {

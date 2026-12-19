@@ -180,8 +180,12 @@ pub struct Error {
     message: String,
     fix: String,
     next: Option<String>,
-    /// More items for `errors`, for example one item for each field of a `422`.
+    /// More items for `errors`: one item for each field of a `422`, or the
+    /// choices of [`Error::with_choices`].
     details: Vec<ErrorItem>,
+    /// True when `details` replace the main item (the fields of a `422`).
+    /// False when they come after it (the choices).
+    details_replace_main: bool,
 }
 
 impl Error {
@@ -194,6 +198,7 @@ impl Error {
             fix: fix.into(),
             next: None,
             details: Vec::new(),
+            details_replace_main: false,
         }
     }
 
@@ -208,6 +213,14 @@ impl Error {
     #[must_use]
     pub fn with_next(mut self, next: impl Into<String>) -> Self {
         self.next = Some(next.into());
+        self
+    }
+
+    /// Adds the choices that the user can take. Each choice is one more item
+    /// in `errors`, after the main item, with its own `next`.
+    #[must_use]
+    pub fn with_choices(mut self, choices: Vec<ErrorItem>) -> Self {
+        self.details.extend(choices);
         self
     }
 
@@ -342,18 +355,20 @@ impl Error {
     }
 
     /// The items of `errors` in the envelope. A `422` gives one item for each
-    /// field message. Other errors give one item.
+    /// field message. Other errors give one item, then one item for each
+    /// choice.
     pub fn items(&self) -> Vec<ErrorItem> {
-        if self.details.is_empty() {
-            vec![ErrorItem {
-                code: self.code.to_owned(),
-                message: self.message.clone(),
-                fix: self.fix.clone(),
-                next: self.next.clone(),
-            }]
-        } else {
-            self.details.clone()
+        if self.details_replace_main && !self.details.is_empty() {
+            return self.details.clone();
         }
+        let mut items = vec![ErrorItem {
+            code: self.code.to_owned(),
+            message: self.message.clone(),
+            fix: self.fix.clone(),
+            next: self.next.clone(),
+        }];
+        items.extend(self.details.iter().cloned());
+        items
     }
 }
 
@@ -385,6 +400,7 @@ fn validation(server_message: Option<&str>, field_errors: Option<&Value>) -> Err
     const FIX: &str = "Correct the input, then send the request again.";
     let message = server_message.unwrap_or("The server refused the input (HTTP 422).");
     let mut error = Error::new(Kind::Validation, message, FIX);
+    error.details_replace_main = true;
 
     if let Some(fields) = field_errors.and_then(Value::as_object) {
         for (field, messages) in fields {

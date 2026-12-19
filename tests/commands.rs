@@ -33,10 +33,17 @@ fn commands_json_describes_each_command() {
     let commands = data["commands"].as_array().expect("a list of commands");
     let names: Vec<&str> = commands.iter().filter_map(|command| command["name"].as_str()).collect();
 
-    assert_eq!(names, ["api", "commands", "completion"]);
+    assert_eq!(
+        names,
+        ["projects list", "projects show", "api", "commands", "completion"]
+    );
     for command in commands {
         let name = command["name"].as_str().expect("a name");
-        assert_eq!(command["command"], format!("client.{name}"), "{name}");
+        assert_eq!(
+            command["command"],
+            format!("client.{}", name.replace(' ', ".")),
+            "{name}"
+        );
         assert!(
             command["summary"].as_str().is_some_and(|text| !text.is_empty()),
             "{name}"
@@ -64,7 +71,12 @@ fn commands_json_describes_each_command() {
 #[test]
 fn the_api_command_has_its_flags_from_clap() {
     let data = registry_data();
-    let api = &data["commands"][0];
+    let api = data["commands"]
+        .as_array()
+        .expect("a list of commands")
+        .iter()
+        .find(|command| command["name"] == "api")
+        .expect("the api command");
 
     assert_eq!(api["usage"], "mothtrap api [OPTIONS] <METHOD> <PATH>");
     let arguments: Vec<&str> = api["arguments"]
@@ -104,6 +116,19 @@ fn commands_with_an_unknown_name_exits_2() {
     assert_eq!(envelope["ok"], false);
     assert_eq!(envelope["errors"][0]["code"], "unknown_command");
     assert_eq!(envelope["errors"][0]["next"], "mothtrap commands");
+}
+
+#[test]
+fn the_group_help_shows_the_first_example_of_each_command() {
+    let run = Cli::new().args(["projects", "--help"]).run_blocking();
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert!(
+        run.stdout
+            .contains("Examples:\n  mothtrap projects list\n  mothtrap projects show 12"),
+        "{}",
+        run.stdout
+    );
 }
 
 #[test]

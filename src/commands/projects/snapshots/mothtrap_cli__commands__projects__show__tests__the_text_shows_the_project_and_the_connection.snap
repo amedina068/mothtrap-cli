@@ -1,0 +1,19 @@
+---
+source: src/commands/projects/show.rs
+expression: text(&data())
+---
+Project shop (id 3)
+  Name:            Shop
+  Organization:    2
+  Platform:        laravel
+  Retention:       90 days
+  Rate limit:      the instance default
+  Created:         2026-12-01T10:00:00Z
+
+Connection
+  URL:             https://errors.example.com
+  Server key:      mts_••••abcd
+  Browser key:     mtp_browser
+  Allowed origins: https://shop.example.com, https://www.shop.example.com
+  Sentry DSN:      -
+  Rollbar token:   abcd••••

@@ -10,6 +10,8 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 
 | Command | Purpose |
 |---|---|
+| `mothtrap projects list` | List the projects that the token can see. The default is one page. Add `--all` to get all the pages, `--limit N` to set the page size (1 to 100), or `--cursor C` to start at the `next_cursor` of an earlier page. |
+| `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -20,12 +22,23 @@ Examples:
 ```sh
 export MOTHTRAP_URL=https://errors.example.com
 export MOTHTRAP_TOKEN=...   # an API token of the instance
-mothtrap api GET /projects
+mothtrap projects list --all --fields id,slug,name
+mothtrap projects show shop
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
 mothtrap commands --json
 mothtrap completion zsh > "${fpath[1]}/_mothtrap"
 ```
+
+### Project ids and slugs
+
+A value of digits only is a project id. Another value is a slug.
+
+Server v0.6.0 accepts only a numeric id in the API paths. Thus `projects show <SLUG>` reads each page of the project list to find the id. Then it gets the project by that id. A later server version will accept a slug in the paths.
+
+A slug is unique in one organization only. If a slug matches projects in two or more organizations, the CLI stops with exit code 2. Each project is then one more item in `errors`, with the `mothtrap projects show <ID>` command in `next`. If no project has the slug, the CLI stops with exit code 21 and `next` is `mothtrap projects list`.
+
+`data` of `projects show` is `{project, connection}`. `--fields` selects the fields of `project`. Name `connection` in `--fields` to keep it, for example `--fields id,slug,connection`.
 
 ### Global flags
 
@@ -78,12 +91,11 @@ An unknown command also exits 2. The error gives the closest command name. When 
 
 ## Planned commands
 
-The commands of v0.1.0, from section 3.3 of the plan:
+The other commands of v0.1.0, from section 3.3 of the plan:
 
 | Group | Commands | Purpose |
 |---|---|---|
 | `auth` | `login`, `status`, `logout` | Store, show and remove the API token of an instance. |
-| `projects` | `list`, `show` | List the projects, or show one project. |
 | `issues` | `list`, `show`, `resolve`, `unresolve`, `mute`, `assign`, `comment`, `comments` | Triage the issues of a project. |
 | `events` | `list`, `show` | Read the events of an issue. |
 | `releases` | `list` | List the releases of a project. |

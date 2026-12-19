@@ -1,0 +1,9 @@
+---
+source: src/commands/projects/list.rs
+expression: "text(&data(Some(\"eyJpZCI6MTJ9\")), &[])"
+---
+ID  SLUG  NAME      PLATFORM  ORGANIZATION
+1   shop  Shop      laravel   1
+12  blog  Blog app  -         2
+
+More projects exist. Run mothtrap projects list --cursor eyJpZCI6MTJ9, or add --all.

@@ -6,6 +6,7 @@
 pub mod api;
 pub mod completion;
 pub mod describe;
+pub mod projects;
 
 use serde_json::Value;
 
@@ -53,7 +54,12 @@ impl Context {
     /// A client for the resolved URL and token. Without them, the error has
     /// exit code 10.
     pub fn client(&self) -> Result<Client, Error> {
-        let settings = self.settings()?;
+        self.client_with(&self.settings()?)
+    }
+
+    /// A client for settings that the command already resolved. Without a
+    /// URL or a token, the error has exit code 10.
+    pub fn client_with(&self, settings: &Settings) -> Result<Client, Error> {
         let url = settings.require_url()?;
         let token = settings.require_token()?;
         Client::new(url, token.clone(), self.output.messages())
