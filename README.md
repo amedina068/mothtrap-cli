@@ -177,7 +177,7 @@ The server does not tell when a change changes nothing, for example a resolve of
 
 `--for 24h` is the time now plus 24 hours, in UTC. The CLI sends it as `muted_until`.
 
-`assign --to me` reads the user of the token from `GET /api/v1/me`. Server v0.6.0 does not have this route, so the CLI stops with exit code 33. Then give the user id. The REST API does not take an email yet, so an email stops the command with exit code 2.
+`assign --to me` reads the user of the token from `GET /api/v1/me`. Server v0.6.0 and older do not have this route, so the CLI stops there with exit code 33. Then give the user id. The REST API does not take an email yet, so an email stops the command with exit code 2.
 
 `data` of `issues comment` is `{comment}`. `data` of `issues comments` is `{items}`. Each comment has `id`, `body`, `user {id, name}` and `created_at`. If a later server sends pages of comments, `issues comments` reads all the pages.
 
@@ -382,7 +382,7 @@ The JSON envelope is `{"ok", "command", "schema", "data", "errors"}`. Each error
 |---|---|
 | 0.1.x (planned) | v0.7.0 |
 
-CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.6.0`. Some planned commands need routes that come in server v0.7.0.
+CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.7.0`, the first server version that has every route that the CLI uses.
 
 ## Two binaries with one name
 
