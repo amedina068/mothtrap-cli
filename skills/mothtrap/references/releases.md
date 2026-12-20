@@ -1,6 +1,6 @@
 # Commands: `mothtrap releases`, `mothtrap sourcemaps`, `mothtrap deploys`
 
-The facts of mothtrap-cli 0.1.0-beta.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap releases list
 
@@ -127,4 +127,4 @@ mothtrap deploys new --release "$GITHUB_SHA" --env production
 mothtrap deploys new --release shop@2.4.1 --env staging --project 3 --dry-run
 mothtrap deploys new --release shop@2.4.1 --env production --id 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f --name "forge #123"
 ```
-<!-- mothtrap-cli-version: 0.1.0-beta.1 sha256: c99d9f1fbdde67640093657317c18161be6cfd62bb003e9f5df0126ba02892be -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 325e5832fdd9e8b4d2f987b0fd541d4462ab33877c6529571415ecdb6651f7f2 -->
