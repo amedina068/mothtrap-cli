@@ -6,6 +6,7 @@ rust-version = "1.99"
 license = "MIT"
 description = "The client CLI of Mothtrap, the self-hosted error tracker"
 repository = "https://github.com/amedina068/mothtrap-cli"
+homepage = "https://github.com/amedina068/mothtrap-cli"
 readme = "README.md"
 keywords = ["mothtrap", "error-tracking", "cli"]
 categories = ["command-line-utilities", "development-tools"]
@@ -122,6 +123,11 @@ lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
 overflow-checks = true
+
+# The profile of the release archives. `dist build` uses it. It is equal to
+# the release profile.
+[profile.dist]
+inherits = "release"
 
 [dev-dependencies]
 # The envelope snapshots (section 7.2 of the plan).

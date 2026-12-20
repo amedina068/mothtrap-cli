@@ -1,0 +1,50 @@
+# The config of `dist` (cargo-dist). `dist generate` makes the release
+# workflow (.github/workflows/release.yml) from this file. docs/RELEASING.md
+# tells how to change this file and how to make the workflow again.
+
+[workspace]
+# Only the mothtrap-cli package is released. The xtask package has
+# `publish = false`, so `dist` never builds or releases it.
+members = ["cargo:."]
+
+[dist]
+# The dist version of CI. Change it only with `dist init` of the same version.
+cargo-dist-version = "0.34.0"
+ci = "github"
+# The shell and PowerShell installers, and the Homebrew formula.
+installers = ["shell", "powershell", "homebrew"]
+# The Homebrew tap. The repo does not exist yet. The publish job is off, so
+# the formula is only a release file. docs/RELEASING.md tells how to turn it on.
+tap = "amedina068/homebrew-tap"
+formula = "mothtrap"
+publish-jobs = []
+# The 5 targets of the plan. The Linux builds are static (musl). rustls uses
+# ring, so the build needs no aws-lc.
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-musl",
+    "x86_64-pc-windows-msvc",
+]
+# The installers put the binary in ~/.cargo/bin.
+install-path = "CARGO_HOME"
+# GitHub artifact attestations for each archive. A user checks a file with
+# `gh attestation verify <file> --repo amedina068/mothtrap-cli`.
+github-attestations = true
+# The dependency list goes into the binary. `cargo audit bin` reads it.
+cargo-auditable = true
+# A pull request runs only `dist plan`. Only a tag builds and publishes.
+pr-run-mode = "plan"
+# Build only the released package, not the whole workspace.
+precise-builds = true
+install-updater = false
+
+# The commits of the actions in release.yml. `dist generate` writes these
+# SHAs into release.yml. Each comment is the version of the commit.
+# scripts/check-action-pins.sh reads the comments.
+[dist.github-action-commits]
+"actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+"actions/upload-artifact" = "cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+"actions/download-artifact" = "9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+"actions/attest" = "1e69f48acb82d1966a394da916b4c1698aa569d6" # v4.2.2
