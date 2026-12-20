@@ -21,9 +21,10 @@ use super::git::{self, Detected, Found, Source, SystemGit};
 use crate::client::{API_PREFIX, Client, path_segment};
 use crate::commands::issues::one_line;
 use crate::commands::me::{self, MIN_SERVER_VERSION};
+use crate::commands::projects::{self, Project};
 use crate::commands::releases::WRITE_ABILITY;
 use crate::commands::sourcemaps::local::check_release;
-use crate::commands::{Context, Reply, projects};
+use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
 use crate::registry::Meta;
 
@@ -159,19 +160,19 @@ pub async fn run(args: &NewArgs, context: &Context) -> Result<Reply, Error> {
     }
 
     let client = context.client_with(&settings)?;
-    let project_id = projects::resolve_id(&client, &wanted).await?;
-    let path = deploy_path(&project_id.to_string(), &args.release);
+    let project = projects::resolve(&client, &wanted).await?;
+    let path = project.path(&deploy_rest(&args.release));
     messages.info(&format!("Recording deploy {client_id}."));
     let response = match client.send(Method::POST, &path, Some(&body)).await {
         Ok(response) => response,
         Err(error) => {
             let error = match error.kind() {
                 Kind::Validation => error.with_field_flags(FIELD_FLAGS),
-                Kind::NotFound => missing_route_or_project(&client, project_id, error, 404).await,
+                Kind::NotFound => missing_route_or_project(&client, &project, error, 404).await,
                 _ if error.code() == "method_not_allowed" => {
-                    missing_route_or_project(&client, project_id, error, 405).await
+                    missing_route_or_project(&client, &project, error, 405).await
                 }
-                _ => error,
+                _ => project.map_error(error),
             };
             // The data keeps the id, so that a CI job can retry with it.
             return Ok(Reply::Partial {
@@ -250,11 +251,13 @@ fn body(args: &NewArgs, client_id: &str, sha: Option<&Found>, repository: Option
 /// The API path of the route, with the project and the version as path
 /// segments.
 fn deploy_path(project: &str, version: &str) -> String {
-    format!(
-        "/projects/{}/releases/{}/deploys",
-        path_segment(project),
-        path_segment(version)
-    )
+    format!("/projects/{}{}", path_segment(project), deploy_rest(version))
+}
+
+/// The part of the path after the project, with the version as one path
+/// segment.
+fn deploy_rest(version: &str) -> String {
+    format!("/releases/{}/deploys", path_segment(version))
 }
 
 fn request(path: &str, body: &Value) -> Value {
@@ -303,7 +306,7 @@ fn new_uuid() -> Result<String, Error> {
 ///
 /// An older server gives exit 33. A current server gives exit 21 for a
 /// `404`, because then the project is not found.
-async fn missing_route_or_project(client: &Client, project_id: u64, error: Error, status: u16) -> Error {
+async fn missing_route_or_project(client: &Client, project: &Project, error: Error, status: u16) -> Error {
     let header = client.server_version().map(str::to_owned);
     let version = match header {
         Some(version) => Some(version),
@@ -320,7 +323,7 @@ async fn missing_route_or_project(client: &Client, project_id: u64, error: Error
     };
     match version.as_deref().and_then(me::is_current) {
         Some(false) => server_too_old(version.as_deref(), status),
-        _ if status == 404 => projects::id_not_found(project_id),
+        _ if status == 404 => project.not_found(),
         _ => error,
     }
 }

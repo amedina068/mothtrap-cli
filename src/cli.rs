@@ -78,7 +78,7 @@ pub struct GlobalArgs {
     #[arg(long, global = true, value_name = "TOKEN")]
     pub token: Option<Secret>,
 
-    /// The id or the slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads "project" in .mothtrap.json.
+    /// The id, the slug, or org-slug/project-slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads "project" in .mothtrap.json.
     #[arg(long, global = true, value_name = "ID|SLUG")]
     pub project: Option<String>,
 

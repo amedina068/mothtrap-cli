@@ -12,7 +12,7 @@ use reqwest::Method;
 use serde_json::json;
 
 use super::change;
-use super::{WRITE_ABILITY, invalid_id, issue_not_found, one_line, parse_issue_id};
+use super::{WRITE_ABILITY, issue_not_found, one_line, parse_one, resolve_one};
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
 use crate::output;
@@ -48,8 +48,7 @@ pub struct CommentArgs {
 
 /// Runs the command. The data is `{comment}`.
 pub async fn run(args: &CommentArgs, context: &Context) -> Result<Reply, Error> {
-    let input = args.id.trim();
-    let id = parse_issue_id(input).ok_or_else(|| invalid_id(input))?;
+    let issue = parse_one(&args.id)?;
     let body = if args.body == "-" {
         read_stdin(context)?
     } else {
@@ -63,26 +62,30 @@ pub async fn run(args: &CommentArgs, context: &Context) -> Result<Reply, Error> 
         ));
     }
     let client = context.client()?;
+    let issue = resolve_one(&client, issue).await?;
     let answer = client
-        .send(
-            Method::POST,
-            &format!("/issues/{id}/comments"),
-            Some(&json!({ "body": body })),
-        )
+        .send(Method::POST, &issue.path("/comments"), Some(&json!({ "body": body })))
         .await
         .map_err(|error| match error.kind() {
-            Kind::NotFound => issue_not_found(input),
+            Kind::NotFound => issue_not_found(&issue.input),
             _ => error,
         })?
         .json();
     let Some(comment) = answer.get("data").filter(|data| data.is_object()) else {
         return Err(Error::new(
             Kind::Unexpected,
-            format!("The answer of POST /issues/{id}/comments has no comment in \"data\"."),
+            format!(
+                "The answer of POST {} has no comment in \"data\".",
+                issue.path("/comments")
+            ),
             "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
         ));
     };
-    let text = format!("Added comment {} to {}.", output::cell(&comment["id"]), one_line(input));
+    let text = format!(
+        "Added comment {} to {}.",
+        output::cell(&comment["id"]),
+        one_line(&issue.input)
+    );
     Ok(Reply::Text {
         data: json!({ "comment": comment }),
         text,

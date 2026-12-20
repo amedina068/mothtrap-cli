@@ -33,7 +33,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "values": [],
       "default": null,
       "required": false,
-      "help": "The id or the slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads \"project\" in .mothtrap.json"
+      "help": "The id, the slug, or org-slug/project-slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads \"project\" in .mothtrap.json"
     },
     {
       "name": "--json",
@@ -366,7 +366,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "values": [],
           "required": false,
           "multiple": false,
-          "help": "The id or the slug of the project. Digits only is an id. Without it, the CLI uses --project, then MOTHTRAP_PROJECT, then .mothtrap.json"
+          "help": "The id, the slug, or org-slug/project-slug of the project. Digits only is an id. Without it, the CLI uses --project, then MOTHTRAP_PROJECT, then .mothtrap.json"
         }
       ],
       "flags": [
@@ -384,9 +384,10 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "examples": [
         "mothtrap projects show 12",
         "mothtrap projects show shop",
+        "mothtrap projects show acme/shop",
         "mothtrap projects show --fields id,slug,connection"
       ],
-      "endpoint": "GET /api/v1/projects/{project}. A slug first reads GET /api/v1/projects to find the id.",
+      "endpoint": "GET /api/v1/projects/{project}. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
       "ability": "projects:read",
       "data": "{project{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}, connection{id, name, slug, dsn, rollbar{endpoint, item_url, access_token, access_token_masked}, mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}",
       "exit_codes": [
@@ -401,6 +402,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         30,
         31,
         32,
+        33,
         40
       ],
       "writes": false,
@@ -537,7 +539,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         "mothtrap issues list --status all --query MOTH-123 --fields id,short_id,title",
         "mothtrap issues list --all --env production --release shop@2.4.0 --tag browser:Chrome"
       ],
-      "endpoint": "GET /api/v1/projects/{project}/issues. A project slug first reads GET /api/v1/projects to find the id.",
+      "endpoint": "GET /api/v1/projects/{project}/issues. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
       "ability": "issues:read",
       "data": "{items[{id, short_id, project_id, title, culprit, level, platform, status, is_regression, regressed_at, resolved_at, resolved_in_release, resolved_in_next_release, muted_until, first_seen, first_release, last_release, assignee{id, name}, last_seen, times_seen, users_seen}], next_cursor}",
       "exit_codes": [
@@ -553,6 +555,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         30,
         31,
         32,
+        33,
         40
       ],
       "writes": false,
@@ -590,7 +593,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         "mothtrap issues show 41 42 MOTH-43 --fields id,title,code_locations",
         "mothtrap issues show MOTH-123 --event 0f3c2a4e-8d1b-4c3a-9e5f-1a2b3c4d5e6f"
       ],
-      "endpoint": "GET /api/v1/issues/{issue}. The CLI strips the prefix of a short id and builds code_locations from the in-app frames.",
+      "endpoint": "GET /api/v1/issues/{issue}. A server older than v0.8.0 gets the number of a short id. The CLI builds code_locations from the in-app frames.",
       "ability": "issues:read",
       "data": "{items[{issue{id, short_id, project_id, title, culprit, level, platform, status, is_regression, regressed_at, resolved_at, resolved_in_release, resolved_in_next_release, muted_until, first_seen, first_release, last_release, assignee{id, name}, last_seen, times_seen, users_seen}, code_locations[{filename, abs_path, lineno, colno, function, module, pre_context[], context_line, post_context[], source_url}], notice, untrusted_event_data{event, navigation, exceptions[{type, value, module, mechanism, frames[], raw_frames}], breadcrumbs[], tags[], user, request, contexts, laravel, tickets[], suspect_commits}}]}",
       "exit_codes": [
@@ -651,7 +654,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         "mothtrap issues resolve MOTH-123 MOTH-124 --in-release shop@2.4.1",
         "mothtrap issues resolve 41 --next-release"
       ],
-      "endpoint": "PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. The CLI strips the prefix of a short id.",
+      "endpoint": "PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. A server older than v0.8.0 gets the number of a short id.",
       "ability": "issues:write",
       "data": "{items[{id, short_id, ok, status, resolved_in_release, resolved_in_next_release} | {id, ok, error}]}",
       "exit_codes": [
@@ -692,7 +695,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         "mothtrap issues unresolve MOTH-123",
         "mothtrap issues unresolve 41 42 MOTH-43"
       ],
-      "endpoint": "PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. The CLI strips the prefix of a short id.",
+      "endpoint": "PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. A server older than v0.8.0 gets the number of a short id.",
       "ability": "issues:write",
       "data": "{items[{id, short_id, ok, status} | {id, ok, error}]}",
       "exit_codes": [
@@ -780,7 +783,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "name": "issues assign",
       "command": "client.issues.assign",
       "summary": "Set or remove the assignee of one or more issues",
-      "usage": "mothtrap issues assign [OPTIONS] --to <USER_ID|me|none> <ID|SHORT-ID>...",
+      "usage": "mothtrap issues assign [OPTIONS] --to <USER_ID|EMAIL|me|none> <ID|SHORT-ID>...",
       "arguments": [
         {
           "name": "ID|SHORT-ID",
@@ -795,20 +798,21 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         {
           "name": "--to",
           "short": null,
-          "value_name": "USER_ID|me|none",
+          "value_name": "USER_ID|EMAIL|me|none",
           "type": "string",
           "values": [],
           "default": null,
           "required": true,
-          "help": "The new assignee: a user id, me (the user of the token, server v0.7.0 or later), or none to remove the assignee"
+          "help": "The new assignee: a user id, the email of a member (server v0.8.0 or later), me (the user of the token, server v0.7.0 or later), or none to remove the assignee"
         }
       ],
       "examples": [
         "mothtrap issues assign MOTH-123 --to 4",
         "mothtrap issues assign MOTH-123 MOTH-124 --to me",
+        "mothtrap issues assign MOTH-123 --to ana@example.com",
         "mothtrap issues assign 41 --to none"
       ],
-      "endpoint": "PATCH /api/v1/issues/{issue} with {assignee_id}, one request for each id. --to me first reads GET /api/v1/me (server v0.7.0).",
+      "endpoint": "PATCH /api/v1/issues/{issue} with {assignee_id} or {assignee_email}, one request for each id. --to me first reads GET /api/v1/me (server v0.7.0). An email needs server v0.8.0.",
       "ability": "issues:write",
       "data": "{items[{id, short_id, ok, assignee{id, name}} | {id, ok, error}]}",
       "exit_codes": [
@@ -974,7 +978,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         "mothtrap events list 123 --limit 5 --fields event_id,received_at,release",
         "mothtrap events list MOTH-123 --all"
       ],
-      "endpoint": "GET /api/v1/issues/{issue}/events. The CLI strips the prefix of a short id.",
+      "endpoint": "GET /api/v1/issues/{issue}/events. A server older than v0.8.0 gets the number of a short id.",
       "ability": "issues:read",
       "data": "{items[{event_id, issue_id, received_at, occurred_at, environment, release, level, platform, user_id, payload_size}], next_cursor}",
       "exit_codes": [
@@ -1029,6 +1033,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         30,
         31,
         32,
+        33,
         40
       ],
       "writes": false,
@@ -1077,7 +1082,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         "mothtrap releases list --project shop --limit 5 --fields version,events,new_issues",
         "mothtrap releases list --all"
       ],
-      "endpoint": "GET /api/v1/projects/{project}/releases. A project slug first reads GET /api/v1/projects to find the id.",
+      "endpoint": "GET /api/v1/projects/{project}/releases. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
       "ability": "releases:read",
       "data": "{items[{id, version, created_at, first_event, last_event, events, new_issues, last_deploy{environment, deployed_at}}], next_cursor}",
       "exit_codes": [
@@ -1093,6 +1098,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         30,
         31,
         32,
+        33,
         40
       ],
       "writes": false,
@@ -1177,6 +1183,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         30,
         31,
         32,
+        33,
         40
       ],
       "writes": true,
@@ -1250,6 +1257,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
         30,
         31,
         32,
+        33,
         40
       ],
       "writes": false,

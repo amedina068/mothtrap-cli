@@ -20,7 +20,7 @@ pub const META: Meta = Meta {
         "mothtrap releases list --all",
     ],
     endpoint: Some(
-        "GET /api/v1/projects/{project}/releases. A project slug first reads GET /api/v1/projects to find the id.",
+        "GET /api/v1/projects/{project}/releases. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
     ),
     ability: Some(ABILITY),
     data: concat!(
@@ -39,6 +39,7 @@ pub const META: Meta = Meta {
         Kind::Server,
         Kind::Network,
         Kind::RateLimited,
+        Kind::ServerTooOld,
         Kind::LocalFile,
     ],
     writes: false,
@@ -68,12 +69,10 @@ pub async fn run(args: &ListArgs, context: &Context) -> Result<Reply, Error> {
     let settings = context.settings()?;
     let client = context.client_with(&settings)?;
     let wanted = projects::wanted(None, &settings)?;
-    let project_id = projects::resolve_id(&client, &wanted).await?;
+    let project = projects::resolve(&client, &wanted).await?;
     let (items, next_cursor) = args
         .pages
-        .read(&client, &format!("/projects/{project_id}/releases"), || {
-            projects::id_not_found(project_id)
-        })
+        .read(&client, &project.path("/releases"), |error| project.map_error(error))
         .await?;
 
     let data = json!({ "items": items, "next_cursor": next_cursor });

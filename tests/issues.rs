@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{bearer_token, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use support::{Cli, TOKEN};
+use support::{Cli, TOKEN, mount_me, request_paths};
 
 /// One issue of the list, in the shape of `issue_detail::issue_fields` of the server.
 fn issue(id: u64, title: &str) -> Value {
@@ -815,4 +815,101 @@ async fn a_rejected_token_exits_11_and_a_missing_ability_exits_12() {
             assert_eq!(run.json()["errors"][0]["code"], code, "HTTP {status} {args:?}");
         }
     }
+}
+
+// ---- server-side short ids (server v0.8.0, slice S6) ----
+
+async fn mount_detail_at(server: &MockServer, segment: &str, id: u64) {
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/issues/{segment}")))
+        .and(bearer_token(TOKEN))
+        .respond_with(ok(&detail(id)))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn show_on_a_v0_8_server_sends_the_short_id_as_it_is() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_detail_at(&server, "MOTH-12", 12).await;
+    mount_detail_at(&server, "moth-13", 13).await;
+    mount_detail(&server, 14).await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "show", "MOTH-12", " moth-13 ", "14"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(ids(&run.json()["data"]), [12, 13, 14]);
+    assert_eq!(
+        request_paths(&server).await,
+        [
+            "/api/v1/me",
+            "/api/v1/issues/MOTH-12",
+            "/api/v1/issues/moth-13",
+            "/api/v1/issues/14"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_wrong_prefix_on_a_v0_8_server_is_a_404_with_no_warning() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0-beta.2", &[]).await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/issues/SHOP-12"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({"message": "Not Found."})))
+        .mount(&server)
+        .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "show", "SHOP-12"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(21), "{run:?}");
+    assert_eq!(run.json()["errors"][0]["code"], "issue_not_found");
+    assert!(!run.stderr.contains("prefix"), "{}", run.stderr);
+}
+
+#[tokio::test]
+async fn a_v0_7_server_gets_the_number_and_a_wrong_prefix_warns() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.7.0", &[]).await;
+    mount_detail(&server, 12).await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "show", "SHOP-12"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(request_paths(&server).await, ["/api/v1/me", "/api/v1/issues/12"]);
+    assert!(
+        run.stderr
+            .contains("The prefix of SHOP-12 is not the prefix of this server"),
+        "{}",
+        run.stderr
+    );
+}
+
+#[tokio::test]
+async fn a_number_needs_no_version_check() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_detail(&server, 12).await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "show", "12"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(request_paths(&server).await, ["/api/v1/issues/12"]);
 }

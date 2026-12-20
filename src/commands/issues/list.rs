@@ -24,7 +24,7 @@ pub const META: Meta = Meta {
         "mothtrap issues list --all --env production --release shop@2.4.0 --tag browser:Chrome",
     ],
     endpoint: Some(
-        "GET /api/v1/projects/{project}/issues. A project slug first reads GET /api/v1/projects to find the id.",
+        "GET /api/v1/projects/{project}/issues. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
     ),
     ability: Some(ABILITY),
     data: concat!(
@@ -45,6 +45,7 @@ pub const META: Meta = Meta {
         Kind::Server,
         Kind::Network,
         Kind::RateLimited,
+        Kind::ServerTooOld,
         Kind::LocalFile,
     ],
     writes: false,
@@ -125,19 +126,16 @@ pub async fn run(args: &ListArgs, context: &Context) -> Result<Reply, Error> {
     let settings = context.settings()?;
     let client = context.client_with(&settings)?;
     let wanted = projects::wanted(None, &settings)?;
-    let project_id = projects::resolve_id(&client, &wanted).await?;
+    let project = projects::resolve(&client, &wanted).await?;
 
     let params = query_params(args);
     let pairs: Vec<(&str, &str)> = params.iter().map(|(key, value)| (*key, value.as_str())).collect();
-    let path = with_query(&format!("/projects/{project_id}/issues"), &pairs);
+    let path = with_query(&project.path("/issues"), &pairs);
     let mut pages = client.pages(&path)?.starting_at(args.cursor.as_deref());
     let mut items = Vec::new();
     let mut next_cursor = None;
     loop {
-        let page = pages.next().await.map_err(|error| match error.kind() {
-            Kind::NotFound => projects::id_not_found(project_id),
-            _ => error,
-        })?;
+        let page = pages.next().await.map_err(|error| project.map_error(error))?;
         let Some(page) = page else { break };
         items.extend(page.items);
         next_cursor = page.next_cursor;

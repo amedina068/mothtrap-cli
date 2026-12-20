@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 use std::error::Error as _;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT, CONTENT_TYPE, DATE, HeaderMap, RETRY_AFTER};
@@ -84,6 +85,9 @@ pub struct Client {
     retry: RetryPolicy,
     messages: Messages,
     server_version: OnceLock<String>,
+    /// True after a `GET /api/v1/me` answer. Then a missing version means a
+    /// server that sends no version, and the CLI does not ask again.
+    version_checked: AtomicBool,
 }
 
 impl Client {
@@ -98,6 +102,7 @@ impl Client {
             retry: RetryPolicy::default(),
             messages,
             server_version: OnceLock::new(),
+            version_checked: AtomicBool::new(false),
         })
     }
 
@@ -111,6 +116,21 @@ impl Client {
     /// The first `Mothtrap-Version` header that the server sent, if any.
     pub fn server_version(&self) -> Option<&str> {
         self.server_version.get().map(String::as_str)
+    }
+
+    /// Records the result of a version check with `GET /api/v1/me`.
+    /// `version` is the version in the answer body, for a server that sent
+    /// no header. A header that came first stays.
+    pub fn record_version_check(&self, version: Option<&str>) {
+        if let Some(version) = version {
+            let _ = self.server_version.set(version.to_owned());
+        }
+        self.version_checked.store(true, Ordering::Relaxed);
+    }
+
+    /// True after [`Client::record_version_check`].
+    pub fn version_checked(&self) -> bool {
+        self.version_checked.load(Ordering::Relaxed)
     }
 
     /// Sends one request to `path` under `/api/v1`. `path` can have a query.

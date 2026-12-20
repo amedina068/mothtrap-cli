@@ -7,7 +7,7 @@
 use clap::Args;
 use serde_json::{Value, json};
 
-use super::{ABILITY, invalid_id, issue_not_found, one_line, parse_issue_id};
+use super::{ABILITY, issue_not_found, one_line, parse_one, resolve_one};
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
 use crate::output;
@@ -49,14 +49,14 @@ pub struct CommentsArgs {
 
 /// Runs the command. The data is `{items}`.
 pub async fn run(args: &CommentsArgs, context: &Context) -> Result<Reply, Error> {
-    let input = args.id.trim();
-    let id = parse_issue_id(input).ok_or_else(|| invalid_id(input))?;
+    let issue = parse_one(&args.id)?;
     let client = context.client()?;
-    let mut pages = client.pages(&format!("/issues/{id}/comments"))?;
+    let issue = resolve_one(&client, issue).await?;
+    let mut pages = client.pages(&issue.path("/comments"))?;
     let mut items = Vec::new();
     loop {
         let page = pages.next().await.map_err(|error| match error.kind() {
-            Kind::NotFound => issue_not_found(input),
+            Kind::NotFound => issue_not_found(&issue.input),
             _ => error,
         })?;
         let Some(page) = page else { break };

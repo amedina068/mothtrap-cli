@@ -8,7 +8,7 @@ use clap::Args;
 use serde_json::{Value, json};
 
 use super::ABILITY;
-use crate::commands::issues::{invalid_id, issue_not_found, parse_issue_id};
+use crate::commands::issues::{issue_not_found, parse_one, resolve_one};
 use crate::commands::{Context, PageArgs, Reply, list_table, next_page_hint};
 use crate::error::{Error, Kind};
 use crate::registry::Meta;
@@ -21,7 +21,7 @@ pub const META: Meta = Meta {
         "mothtrap events list 123 --limit 5 --fields event_id,received_at,release",
         "mothtrap events list MOTH-123 --all",
     ],
-    endpoint: Some("GET /api/v1/issues/{issue}/events. The CLI strips the prefix of a short id."),
+    endpoint: Some("GET /api/v1/issues/{issue}/events. A server older than v0.8.0 gets the number of a short id."),
     ability: Some(ABILITY),
     data: concat!(
         "{items[{event_id, issue_id, received_at, occurred_at, environment, release, level, platform, ",
@@ -67,12 +67,15 @@ const COLUMNS: [(&str, &str); 6] = [
 
 /// Runs the command. The data is `{items, next_cursor}`.
 pub async fn run(args: &ListArgs, context: &Context) -> Result<Reply, Error> {
-    let id = parse_issue_id(&args.issue).ok_or_else(|| invalid_id(&args.issue))?;
+    let issue = parse_one(&args.issue)?;
     let client = context.client()?;
-    let input = args.issue.trim();
+    let issue = resolve_one(&client, issue).await?;
     let (items, next_cursor) = args
         .pages
-        .read(&client, &format!("/issues/{id}/events"), || issue_not_found(input))
+        .read(&client, &issue.path("/events"), |error| match error.kind() {
+            Kind::NotFound => issue_not_found(&issue.input),
+            _ => error,
+        })
         .await?;
 
     let data = json!({ "items": items, "next_cursor": next_cursor });

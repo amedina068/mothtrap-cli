@@ -49,7 +49,7 @@ The user config file holds one URL and one token. A login to another URL replace
 
 The user config file is `~/.config/mothtrap/config.toml`, or `$XDG_CONFIG_HOME/mothtrap/config.toml`. On Windows it is `%APPDATA%\mothtrap\config.toml`. The token of this file goes only to the URL of this file.
 
-A value of digits only is a project id. Another value is a slug. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. Ask the user which project to use, then give its id.
+A value of digits only is a project id. Another value is a slug, or the organization slug and the project slug with one slash, for example `acme/shop`. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. The `next` of each item is the command for that project. Ask the user which project to use, then give the value of that `next`.
 
 ## The checks of `doctor`
 
@@ -123,10 +123,10 @@ mothtrap mcp connect --client all --write
 |---|---|
 | `--url URL` | The URL of the Mothtrap instance. Env: MOTHTRAP_URL. |
 | `--token TOKEN` | The API token. Env: MOTHTRAP_TOKEN. Prefer the env, because other users can see a flag in the process list. |
-| `--project ID\|SLUG` | The id or the slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads "project" in .mothtrap.json. |
+| `--project ID\|SLUG` | The id, the slug, or org-slug/project-slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads "project" in .mothtrap.json. |
 | `--json` | Write one JSON envelope to stdout. This is the default when stdout is not a terminal. |
 | `--no-input` | Never ask a question. The CLI also never asks when stdin is not a terminal or CI=true. |
 | `--fields FIELDS` | Keep only these fields of each record, for example --fields id,title. |
 | `--quiet` | Write no messages and no warnings to stderr. Errors still show. |
 | `--verbose` | Write each request and answer status to stderr. The token never shows. |
-<!-- mothtrap-cli-version: 0.1.0 sha256: b1fb5c89b95229fdd0f6ecb4a0057926256836c65a4215113e337d07d908fe83 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 58c09d69d204f32c2931faae945f36dc1c7cb3bb3b7dd705870e34ffe104015b -->

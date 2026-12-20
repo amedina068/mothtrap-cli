@@ -51,11 +51,11 @@ The facts of mothtrap-cli 9.9.9. The generator wrote this file from the command 
 List the releases of the project, newest first, with their counts of events and new issues.
 
 - Usage: `mothtrap releases list [OPTIONS]`
-- API route: GET /api/v1/projects/{project}/releases. A project slug first reads GET /api/v1/projects to find the id.
+- API route: GET /api/v1/projects/{project}/releases. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.
 - Token ability: `releases:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{items[{id, version, created_at, first_event, last_event, events, new_issues, last_deploy{environment, deployed_at}}], next_cursor}`
 
 Flags:
@@ -73,4 +73,4 @@ mothtrap releases list
 mothtrap releases list --project shop --limit 5 --fields version,events,new_issues
 mothtrap releases list --all
 ```
-<!-- mothtrap-cli-version: 9.9.9 sha256: e1c3ce8a1b4555761e7fb58440ecbe0115fb010e08042e6b014e4c15991b693b -->
+<!-- mothtrap-cli-version: 9.9.9 sha256: e389a0ff9937554c59a51b18460132f5b831af3a195dba3d72b7335bf13fd2ed -->

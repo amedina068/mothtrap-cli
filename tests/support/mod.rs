@@ -185,3 +185,39 @@ impl Cli {
         }
     }
 }
+
+/// Mounts `GET /api/v1/me` with the `Mothtrap-Version` header `version`.
+/// `organizations` are the `(id, slug)` pairs of the user. The commands read
+/// the server version from this answer before they send a slug or a short id.
+pub async fn mount_me(server: &wiremock::MockServer, version: &str, organizations: &[(u64, &str)]) {
+    let organizations: Vec<Value> = organizations
+        .iter()
+        .map(|(id, slug)| serde_json::json!({"id": id, "name": slug.to_uppercase(), "slug": slug, "role": "owner"}))
+        .collect();
+    let body = serde_json::json!({"data": {
+        "user": {"id": 7, "name": "QA", "email": "qa@example.com"},
+        "organizations": organizations,
+        "token": {"id": 1, "name": "agent", "abilities": ["projects:read", "issues:read", "issues:write"], "expires_at": null, "last_used_at": null},
+        "server": {"version": version, "protocol": "1.2"},
+    }});
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .and(wiremock::matchers::path("/api/v1/me"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(200)
+                .insert_header("Mothtrap-Version", version)
+                .set_body_json(body),
+        )
+        .mount(server)
+        .await;
+}
+
+/// The paths of the requests that the fake server received, in order.
+pub async fn request_paths(server: &wiremock::MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|request| request.url.path().to_owned())
+        .collect()
+}

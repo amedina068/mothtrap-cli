@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{bearer_token, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use support::{Cli, TOKEN};
+use support::{Cli, TOKEN, mount_me, request_paths};
 
 fn project(id: u64, organization_id: u64, slug: &str) -> Value {
     json!({
@@ -447,4 +447,310 @@ async fn no_token_exits_10() {
         .await;
 
     assert_eq!(run.code, Some(10), "{run:?}");
+}
+
+// ---- server-side slugs (server v0.8.0, slice S6) ----
+
+/// The text of the 409 of a slug in two organizations of the user.
+const AMBIGUOUS: &str =
+    "The project slug `web` is in more than one of your organizations. Use one of: acme/web, beta/web.";
+
+async fn mount_project_path(server: &MockServer, segment: &str, template: ResponseTemplate) {
+    Mock::given(method("GET"))
+        .and(path(format!("/api/v1/projects/{segment}")))
+        .and(bearer_token(TOKEN))
+        .respond_with(template)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn show_by_slug_on_a_v0_8_server_sends_the_slug_in_the_path() {
+    let server = two_pages().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_project_path(&server, "gamma", ok(&detail(3, 2, "gamma"))).await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "gamma"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(run.json()["data"]["project"]["id"], 3);
+    let paths = request_paths(&server).await;
+    assert_eq!(paths, ["/api/v1/me", "/api/v1/projects/gamma"], "no page scan");
+}
+
+#[tokio::test]
+async fn show_org_slug_on_a_v0_8_server_encodes_the_slash() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_project_path(&server, "acme%2Fweb", ok(&detail(5, 1, "web"))).await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "acme/web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(run.json()["data"]["project"]["id"], 5);
+    assert_eq!(
+        request_paths(&server).await,
+        ["/api/v1/me", "/api/v1/projects/acme%2Fweb"]
+    );
+}
+
+#[tokio::test]
+async fn an_id_needs_no_version_check() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_detail(&server, 3, 2, "gamma").await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "3"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(request_paths(&server).await, ["/api/v1/projects/3"]);
+}
+
+#[tokio::test]
+async fn a_409_on_a_v0_8_server_exits_2_with_the_choices_of_the_server() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_project_path(
+        &server,
+        "web",
+        ResponseTemplate::new(409).set_body_json(json!({ "message": AMBIGUOUS })),
+    )
+    .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(2), "{run:?}");
+    let errors = run.json()["errors"].as_array().expect("errors").clone();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert_eq!(errors[0]["code"], "ambiguous_project");
+    assert_eq!(errors[1]["code"], "project_choice");
+    assert_eq!(errors[2]["code"], "project_choice");
+    let next: Vec<&str> = errors.iter().filter_map(|error| error["next"].as_str()).collect();
+    assert_eq!(
+        next,
+        ["mothtrap projects show acme/web", "mothtrap projects show beta/web"]
+    );
+}
+
+#[tokio::test]
+async fn a_409_of_a_project_command_maps_to_the_choices_too() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_project_path(
+        &server,
+        "web/issues",
+        ResponseTemplate::new(409).set_body_json(json!({ "message": AMBIGUOUS })),
+    )
+    .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "list", "--project", "web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(2), "{run:?}");
+    let errors = run.json()["errors"].as_array().expect("errors").clone();
+    assert_eq!(errors[0]["code"], "ambiguous_project");
+    assert_eq!(errors[1]["next"], "mothtrap projects show acme/web");
+}
+
+#[tokio::test]
+async fn a_project_command_on_a_v0_8_server_sends_the_encoded_org_slug() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_project_path(&server, "acme%2Fweb/issues", ok(&page(&[], None))).await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "list", "--project", "acme/web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(
+        request_paths(&server).await,
+        ["/api/v1/me", "/api/v1/projects/acme%2Fweb/issues"]
+    );
+}
+
+#[tokio::test]
+async fn a_404_by_slug_on_a_v0_8_server_exits_21() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_project_path(
+        &server,
+        "nope",
+        ResponseTemplate::new(404).set_body_json(json!({"message": "Not Found."})),
+    )
+    .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "nope"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(21), "{run:?}");
+    let error = &run.json()["errors"][0];
+    assert_eq!(error["code"], "project_not_found");
+    assert_eq!(error["next"], "mothtrap projects list");
+    assert!(
+        error["message"].as_str().is_some_and(|text| text.contains("nope")),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_pre_release_of_v0_8_0_sends_the_slug_and_v0_7_scans_the_list() {
+    for (version, server_side) in [
+        ("0.8.0-beta.1", true),
+        ("v0.8.1", true),
+        ("0.7.9", false),
+        ("0.7.0", false),
+    ] {
+        let server = two_pages().await;
+        mount_me(&server, version, &[]).await;
+        mount_project_path(&server, "gamma", ok(&detail(3, 2, "gamma"))).await;
+        mount_detail(&server, 3, 2, "gamma").await;
+
+        let run = Cli::new()
+            .server(&server.uri())
+            .args(["projects", "show", "gamma"])
+            .run()
+            .await;
+
+        assert_eq!(run.code, Some(0), "{version}: {run:?}");
+        let paths = request_paths(&server).await;
+        let scanned = paths.iter().any(|path| path == "/api/v1/projects");
+        assert_eq!(scanned, !server_side, "{version}: {paths:?}");
+        assert_eq!(
+            paths.iter().any(|path| path == "/api/v1/projects/gamma"),
+            server_side,
+            "{version}: {paths:?}"
+        );
+    }
+}
+
+/// Two `web` projects: id 5 in organization 1 (`acme`), id 9 in
+/// organization 2 (`beta`).
+async fn two_webs(version: &str) -> MockServer {
+    let server = MockServer::start().await;
+    mount_me(&server, version, &[(1, "acme"), (2, "beta")]).await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/projects"))
+        .respond_with(ok(&page(&[project(5, 1, "web"), project(9, 2, "web")], None)))
+        .mount(&server)
+        .await;
+    mount_detail(&server, 5, 1, "web").await;
+    mount_detail(&server, 9, 2, "web").await;
+    server
+}
+
+#[tokio::test]
+async fn org_slug_on_a_v0_7_server_finds_the_project_of_that_organization() {
+    let server = two_webs("0.7.0").await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "BETA/web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(run.json()["data"]["project"]["id"], 9);
+    assert!(
+        !request_paths(&server).await.iter().any(|path| path.contains("%2F")),
+        "an old server gets the id"
+    );
+}
+
+#[tokio::test]
+async fn org_slug_on_a_v0_7_server_with_no_match_exits_21() {
+    let server = two_webs("0.7.0").await;
+
+    for wanted in ["gamma/web", "acme/shop"] {
+        let run = Cli::new()
+            .server(&server.uri())
+            .args(["projects", "show", wanted])
+            .run()
+            .await;
+
+        assert_eq!(run.code, Some(21), "{wanted}: {run:?}");
+        let error = &run.json()["errors"][0];
+        assert_eq!(error["code"], "project_not_found", "{wanted}");
+        assert!(
+            error["message"].as_str().is_some_and(|text| text.contains(wanted)),
+            "{error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_slug_on_a_v0_7_server_in_two_organizations_names_the_org_slug_choices() {
+    let server = two_webs("0.7.0").await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(2), "{run:?}");
+    let errors = run.json()["errors"].as_array().expect("errors").clone();
+    assert_eq!(errors[0]["code"], "ambiguous_project");
+    let next: Vec<&str> = errors.iter().filter_map(|error| error["next"].as_str()).collect();
+    assert_eq!(next, ["mothtrap projects show 5", "mothtrap projects show 9"]);
+}
+
+#[tokio::test]
+async fn org_slug_on_a_server_with_no_me_route_exits_33() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/projects"))
+        .respond_with(ok(&page(&[project(5, 1, "web")], None)))
+        .mount(&server)
+        .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "acme/web"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(33), "{run:?}");
+    assert_eq!(run.json()["errors"][0]["code"], "server_too_old");
+}
+
+#[tokio::test]
+async fn a_bad_org_slug_is_a_usage_error_before_any_request() {
+    let server = MockServer::start().await;
+
+    for wanted in ["acme/", "/web", "acme/web/x"] {
+        let run = Cli::new()
+            .server(&server.uri())
+            .args(["projects", "show", wanted])
+            .run()
+            .await;
+
+        assert_eq!(run.code, Some(2), "{wanted}: {run:?}");
+        assert_eq!(run.json()["errors"][0]["code"], "invalid_project", "{wanted}");
+    }
+    assert_eq!(request_paths(&server).await, Vec::<String>::new());
 }

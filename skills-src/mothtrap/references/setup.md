@@ -49,7 +49,7 @@ The user config file holds one URL and one token. A login to another URL replace
 
 The user config file is `~/.config/mothtrap/config.toml`, or `$XDG_CONFIG_HOME/mothtrap/config.toml`. On Windows it is `%APPDATA%\mothtrap\config.toml`. The token of this file goes only to the URL of this file.
 
-A value of digits only is a project id. Another value is a slug. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. Ask the user which project to use, then give its id.
+A value of digits only is a project id. Another value is a slug, or the organization slug and the project slug with one slash, for example `acme/shop`. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. The `next` of each item is the command for that project. Ask the user which project to use, then give the value of that `next`.
 
 ## The checks of `doctor`
 

@@ -119,36 +119,34 @@ pub struct PageArgs {
 impl PageArgs {
     /// The items of the first page, or of all the pages with `--all`, and
     /// the cursor of the next page. `path` is a list route with no
-    /// `per_page`. `not_found` replaces the error of a `404`.
+    /// `per_page`. `map_error` changes each error of a page, for example a
+    /// `404` into a missing project.
     pub async fn read(
         &self,
         client: &Client,
         path: &str,
-        not_found: impl Fn() -> Error,
+        map_error: impl Fn(Error) -> Error,
     ) -> Result<(Vec<Value>, Option<String>), Error> {
         let path = match self.limit {
             Some(limit) => with_query(path, &[("per_page", &limit.to_string())]),
             None => path.to_owned(),
         };
         let pages = client.pages(&path)?.starting_at(self.cursor.as_deref());
-        read_pages(pages, self.all, not_found).await
+        read_pages(pages, self.all, map_error).await
     }
 }
 
 /// The items of the first page, or of all the pages with `all`, and the
-/// cursor of the next page. `not_found` replaces the error of a `404`.
+/// cursor of the next page. `map_error` changes each error of a page.
 pub async fn read_pages(
     mut pages: Pages<'_>,
     all: bool,
-    not_found: impl Fn() -> Error,
+    map_error: impl Fn(Error) -> Error,
 ) -> Result<(Vec<Value>, Option<String>), Error> {
     let mut items = Vec::new();
     let mut next_cursor = None;
     loop {
-        let page = pages.next().await.map_err(|error| match error.kind() {
-            crate::error::Kind::NotFound => not_found(),
-            _ => error,
-        })?;
+        let page = pages.next().await.map_err(&map_error)?;
         let Some(page) = page else { break };
         items.extend(page.items);
         next_cursor = page.next_cursor;

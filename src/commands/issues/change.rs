@@ -23,7 +23,7 @@
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 
-use super::{issue_not_found, one_line};
+use super::{IssueRef, issue_not_found, one_line, use_short_ids};
 use crate::client::Client;
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
@@ -59,22 +59,25 @@ pub struct Change {
     pub fields: &'static [&'static str],
     /// The text of an item that worked, after the short id.
     pub describe: fn(&Value) -> String,
+    /// The CLI flag of each body field, for the items of a `422`.
+    pub field_flags: &'static [(&'static str, &'static str)],
 }
 
 /// Sends the change for each id and gives the reply.
-pub async fn run(client: &Client, ids: &[(String, u64)], change: &Change, context: &Context) -> Result<Reply, Error> {
+pub async fn run(client: &Client, mut ids: Vec<IssueRef>, change: &Change, context: &Context) -> Result<Reply, Error> {
+    use_short_ids(client, &mut ids).await?;
     let mut items = Vec::with_capacity(ids.len());
     let mut errors = Vec::new();
     let mut stopped = false;
-    for (input, id) in ids {
+    for issue in &ids {
         if stopped {
-            items.push(failed(*id, NOT_SENT));
+            items.push(failed(issue.id, NOT_SENT));
             continue;
         }
-        match send(client, input, *id, change).await {
-            Ok(issue) => items.push(success(*id, &issue, change.fields)),
+        match send(client, issue, change).await {
+            Ok(answer) => items.push(success(issue.id, &answer, change.fields)),
             Err(error) => {
-                items.push(failed(*id, error.code()));
+                items.push(failed(issue.id, error.code()));
                 stopped = !only_this_issue(error.kind());
                 errors.push(error);
             }
@@ -106,20 +109,22 @@ fn only_this_issue(kind: Kind) -> bool {
 }
 
 /// Sends one `PATCH` and gives the issue fields of the answer.
-async fn send(client: &Client, input: &str, id: u64, change: &Change) -> Result<Map<String, Value>, Error> {
+async fn send(client: &Client, issue: &IssueRef, change: &Change) -> Result<Map<String, Value>, Error> {
+    let path = issue.path("");
     let body = client
-        .send(Method::PATCH, &format!("/issues/{id}"), Some(&change.body))
+        .send(Method::PATCH, &path, Some(&change.body))
         .await
         .map_err(|error| match error.kind() {
-            Kind::NotFound => issue_not_found(input),
-            _ => error.with_subject(input),
+            Kind::NotFound => issue_not_found(&issue.input),
+            Kind::Validation => error.with_field_flags(change.field_flags).with_subject(&issue.input),
+            _ => error.with_subject(&issue.input),
         })?
         .json();
     match body.get("data") {
-        Some(Value::Object(issue)) => Ok(issue.clone()),
+        Some(Value::Object(answer)) => Ok(answer.clone()),
         _ => Err(Error::new(
             Kind::Unexpected,
-            format!("{input}: the answer of PATCH /issues/{id} has no issue in \"data\"."),
+            format!("{}: the answer of PATCH {path} has no issue in \"data\".", issue.input),
             "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
         )),
     }

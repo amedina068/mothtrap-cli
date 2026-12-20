@@ -1,8 +1,9 @@
 //! `mothtrap projects show [ID|SLUG]`: one project with its connection values.
 //!
-//! A value of digits only is an id. Another value is a slug. Server v0.6.0
-//! takes no slug in the path, so the CLI reads each page of the project list
-//! to find the id of the slug. Then it gets the project by id.
+//! A value of digits only is an id. Another value is a slug or
+//! `org-slug/project-slug`. Server v0.8.0 and later take both in the path.
+//! For an older server, the CLI reads the pages of the project list to find
+//! the id. Then it gets the project by id.
 
 use clap::Args;
 use reqwest::Method;
@@ -20,9 +21,12 @@ pub const META: Meta = Meta {
     examples: &[
         "mothtrap projects show 12",
         "mothtrap projects show shop",
+        "mothtrap projects show acme/shop",
         "mothtrap projects show --fields id,slug,connection",
     ],
-    endpoint: Some("GET /api/v1/projects/{project}. A slug first reads GET /api/v1/projects to find the id."),
+    endpoint: Some(
+        "GET /api/v1/projects/{project}. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
+    ),
     ability: Some(ABILITY),
     data: concat!(
         "{project{id, organization_id, name, slug, platform, event_retention_days, ",
@@ -41,6 +45,7 @@ pub const META: Meta = Meta {
         Kind::Server,
         Kind::Network,
         Kind::RateLimited,
+        Kind::ServerTooOld,
         Kind::LocalFile,
     ],
     writes: false,
@@ -54,7 +59,7 @@ pub const META: Meta = Meta {
     reason = "The doc comments are the help text, and the terminal shows backticks as they are."
 )]
 pub struct ShowArgs {
-    /// The id or the slug of the project. Digits only is an id. Without it, the CLI uses --project, then MOTHTRAP_PROJECT, then .mothtrap.json.
+    /// The id, the slug, or org-slug/project-slug of the project. Digits only is an id. Without it, the CLI uses --project, then MOTHTRAP_PROJECT, then .mothtrap.json.
     #[arg(value_name = "ID|SLUG")]
     pub project: Option<String>,
 
@@ -71,14 +76,12 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
     let settings = context.settings()?;
     let client = context.client_with(&settings)?;
     let wanted = super::wanted(args.project.as_deref(), &settings)?;
-    let id = super::resolve_id(&client, &wanted).await?;
+    let project = super::resolve(&client, &wanted).await?;
+    let path = project.path("");
     let body = client
-        .send(Method::GET, &format!("/projects/{id}"), None)
+        .send(Method::GET, &path, None)
         .await
-        .map_err(|error| match error.kind() {
-            Kind::NotFound => super::id_not_found(id),
-            _ => error,
-        })?
+        .map_err(|error| project.map_error(error))?
         .json();
 
     let mut project = match body.get("data") {
@@ -86,7 +89,7 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
         _ => {
             return Err(Error::new(
                 Kind::Unexpected,
-                format!("The answer of /projects/{id} has no project in \"data\"."),
+                format!("The answer of {path} has no project in \"data\"."),
                 "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
             ));
         }

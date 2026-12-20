@@ -11,7 +11,7 @@ Check the source maps on this computer, then upload them to a release in groups 
 - Token ability: `releases:write`
 - Changes data: yes
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `13`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `13`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{release{id, version}, dry_run, files[{path, js_file, name, source_file, size, group, status, deleted, map}], groups[{group, url_prefix, files, bytes, status, error}]}`
 
 Arguments:
@@ -46,7 +46,7 @@ List the stored source maps of a release.
 - Token ability: `releases:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{release{id, version}, items[{id, name, source_file, debug_id, sha256, size, last_used_at, created_at, updated_at}], next_cursor}`
 
 Flags:
@@ -64,4 +64,4 @@ Examples:
 mothtrap sourcemaps list --release shop@2.4.1
 mothtrap sourcemaps list --release "$(git rev-parse HEAD)" --project 3 --all --fields name,size,debug_id
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: 022bea1d2cf5160f4c010070dec97d599e3ee5788ffbc962a9d9197a3042f923 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 0b3e72c66e2a5cfb79fb9e3571f9a334d101dddfcab6d036acbc36a07cf42d57 -->

@@ -7,11 +7,11 @@ The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command 
 List the releases of the project, newest first, with their counts of events and new issues.
 
 - Usage: `mothtrap releases list [OPTIONS]`
-- API route: GET /api/v1/projects/{project}/releases. A project slug first reads GET /api/v1/projects to find the id.
+- API route: GET /api/v1/projects/{project}/releases. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.
 - Token ability: `releases:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{items[{id, version, created_at, first_event, last_event, events, new_issues, last_deploy{environment, deployed_at}}], next_cursor}`
 
 Flags:
@@ -39,7 +39,7 @@ Check the source maps on this computer, then upload them to a release in groups 
 - Token ability: `releases:write`
 - Changes data: yes
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `13`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `13`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{release{id, version}, dry_run, files[{path, js_file, name, source_file, size, group, status, deleted, map}], groups[{group, url_prefix, files, bytes, status, error}]}`
 
 Arguments:
@@ -74,7 +74,7 @@ List the stored source maps of a release.
 - Token ability: `releases:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{release{id, version}, items[{id, name, source_file, debug_id, sha256, size, last_used_at, created_at, updated_at}], next_cursor}`
 
 Flags:
@@ -127,4 +127,4 @@ mothtrap deploys new --release "$GITHUB_SHA" --env production
 mothtrap deploys new --release shop@2.4.1 --env staging --project 3 --dry-run
 mothtrap deploys new --release shop@2.4.1 --env production --id 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f --name "forge #123"
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: 325e5832fdd9e8b4d2f987b0fd541d4462ab33877c6529571415ecdb6651f7f2 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 53e016ba360cadb9a1c0e07dd451168b2eb1c5069a87d33a3dc1fffa39b43627 -->

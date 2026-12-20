@@ -1222,6 +1222,120 @@ fn issue_writes_against_the_real_server() {
     assert_eq!(data["items"][0]["assignee"]["id"], me["data"]["user"]["id"], "{data}");
 }
 
+/// The first server version with slugs and short ids in the paths and
+/// `assignee_email` (server slices S5 and S6).
+const SERVER_IDS_VERSION: (u64, u64, u64) = (0, 8, 0);
+
+/// The major, minor and patch numbers of a server version. The pre-release
+/// part does not count, as in the CLI.
+fn version_numbers(text: &str) -> Option<(u64, u64, u64)> {
+    let core = text.trim().trim_start_matches('v').split(['-', '+']).next()?;
+    let mut parts = core.split('.').map(str::parse::<u64>);
+    let major = parts.next()?.ok()?;
+    let minor = parts.next()?.ok()?;
+    let patch = parts.next().unwrap_or(Ok(0)).ok()?;
+    Some((major, minor, patch))
+}
+
+/// The answer body of `GET /api/v1/me` for the token of the server.
+fn me_body(server: &Server) -> Value {
+    ok_data(&server.cli().args(["api", "GET", "/me"]).run_blocking(), "client.api")
+}
+
+/// The server-side slugs and short ids, and assign by email. The test reads
+/// the server version and checks the branch of that version: the server
+/// branch on v0.8.0 and later, the client branch on an older server.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn server_ids_and_assign_by_email_against_the_real_server() {
+    let (server, Issue { id, short_id }) = Server::start_with_issue();
+    let me = me_body(&server);
+    let version = me["data"]["server"]["version"]
+        .as_str()
+        .expect("a server version")
+        .to_owned();
+    let new = version_numbers(&version).expect("a version with numbers") >= SERVER_IDS_VERSION;
+    let organization = me["data"]["organizations"][0]["slug"]
+        .as_str()
+        .expect("an organization slug")
+        .to_owned();
+    let org_slug = format!("{organization}/{}", server.project_slug);
+
+    // org-slug/project-slug: the server path on v0.8.0, the id on an older server.
+    let run = server
+        .cli()
+        .args(["projects", "show", &org_slug, "--verbose"])
+        .run_blocking();
+    let data = ok_data(&run, "client.projects.show");
+    assert_eq!(data["project"]["id"], server.project_id, "{version}");
+    let encoded = format!("/api/v1/projects/{organization}%2F{}", server.project_slug);
+    assert_eq!(run.stderr.contains(&encoded), new, "{version}: {}", run.stderr);
+    let listed = ok_data(
+        &server
+            .cli()
+            .args(["issues", "list", "--project", &org_slug])
+            .run_blocking(),
+        "client.issues.list",
+    );
+    assert_eq!(listed["items"][0]["id"], id, "{version}");
+
+    // A short id: as it is on v0.8.0, the number on an older server.
+    let run = server
+        .cli()
+        .args(["issues", "show", &short_id, "--verbose"])
+        .run_blocking();
+    let data = ok_data(&run, "client.issues.show");
+    assert_eq!(data["items"][0]["issue"]["id"], id);
+    let sent = if new {
+        format!("/api/v1/issues/{short_id}")
+    } else {
+        format!("/api/v1/issues/{id}\n")
+    };
+    assert!(run.stderr.contains(&sent), "{version}: {}", run.stderr);
+
+    // A wrong prefix: 404 from the server on v0.8.0, a warning on an older server.
+    let wrong = format!("SHOP-{id}");
+    let run = server.cli().args(["issues", "show", &wrong]).run_blocking();
+    if new {
+        assert_eq!(run.code, Some(21), "{run:?}");
+        assert_eq!(run.json()["errors"][0]["code"], "issue_not_found");
+    } else {
+        assert_eq!(run.code, Some(0), "{run:?}");
+        assert!(
+            run.stderr.contains("is not the prefix of this server"),
+            "{}",
+            run.stderr
+        );
+    }
+
+    // assign by email: the member works and another email is a 422 on
+    // v0.8.0. An older server exits 33 before it changes the issue.
+    let member = server
+        .cli()
+        .args(["issues", "assign", &short_id, "--to", "QA@example.com"])
+        .run_blocking();
+    let stranger = server
+        .cli()
+        .args(["issues", "assign", &short_id, "--to", "nobody@example.com"])
+        .run_blocking();
+    if new {
+        let data = ok_data(&member, "client.issues.assign");
+        assert_eq!(data["items"][0]["assignee"]["id"], me["data"]["user"]["id"], "{data}");
+        assert_eq!(stranger.code, Some(20), "{stranger:?}");
+        assert!(
+            stranger.json()["errors"][0]["message"]
+                .as_str()
+                .is_some_and(|text| text.contains("assignee_email (--to)")),
+            "{stranger:?}"
+        );
+    } else {
+        for run in [&member, &stranger] {
+            assert_eq!(run.code, Some(33), "{run:?}");
+            assert_eq!(run.json()["errors"][0]["code"], "server_too_old");
+        }
+    }
+}
+
 /// The read commands of slice C7 on the issue of one event.
 #[test]
 #[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
