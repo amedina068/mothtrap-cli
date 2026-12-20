@@ -84,6 +84,9 @@ clap_complete = "4.6"
 # store, and ring as the crypto provider (no aws-lc C build).
 # `multipart` and `stream` send the source maps as a stream from the disk.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "multipart", "stream"] }
+# `auth login` reads the token from the terminal with no echo. The license is
+# Apache-2.0 (deny.toml allows it).
+rpassword = "7.5"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 # The local check of the source maps: the parser and the version of the server

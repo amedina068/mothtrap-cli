@@ -11,19 +11,16 @@
 //!   email stops the command with exit 2.
 
 use clap::Args;
-use reqwest::Method;
 use serde_json::{Value, json};
 
 use super::change::{self, Change};
 use super::{WRITE_ABILITY, one_line, parse_ids};
 use crate::client::Client;
+use crate::commands::me::{self, MIN_SERVER_VERSION};
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
 use crate::output;
 use crate::registry::Meta;
-
-/// The first server version with `GET /api/v1/me`.
-pub const ME_SERVER_VERSION: &str = "v0.7.0";
 
 /// The registry entry of `mothtrap issues assign`.
 pub const META: Meta = Meta {
@@ -125,21 +122,13 @@ fn parse_assignee(text: &str) -> Result<Assignee, Error> {
 
 /// The id of the user of the token, from `GET /api/v1/me`.
 async fn current_user_id(client: &Client) -> Result<u64, Error> {
-    let body = client
-        .send(Method::GET, "/me", None)
-        .await
-        .map_err(|error| match error.kind() {
-            Kind::NotFound => Error::new(
-                Kind::ServerTooOld,
-                format!(
-                    "The server has no GET /api/v1/me route (HTTP 404). --to me needs Mothtrap server {ME_SERVER_VERSION} or later."
-                ),
-                format!("Give the user id with --to <USER_ID>, or update the server to {ME_SERVER_VERSION} or later."),
-            ),
-            _ => error,
-        })?
-        .json();
-    body["data"]["user"]["id"].as_u64().ok_or_else(|| {
+    let me = me::fetch(
+        client,
+        "--to me",
+        &format!("Give the user id with --to <USER_ID>, or update the server to {MIN_SERVER_VERSION} or later."),
+    )
+    .await?;
+    me.user_id().ok_or_else(|| {
         Error::new(
             Kind::Unexpected,
             "The answer of GET /api/v1/me has no user id.",

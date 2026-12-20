@@ -12,7 +12,7 @@ use std::error::Error as _;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, RETRY_AFTER};
+use reqwest::header::{ACCEPT, CONTENT_TYPE, DATE, HeaderMap, RETRY_AFTER};
 use reqwest::multipart::Form;
 use reqwest::{Method, RequestBuilder, StatusCode, Url};
 use serde_json::{Value, json};
@@ -59,6 +59,8 @@ pub struct Response {
     pub body: Vec<u8>,
     /// The `Mothtrap-Version` header, if the server sent it.
     pub server_version: Option<String>,
+    /// The `Date` header, if the server sent it.
+    pub date: Option<String>,
 }
 
 impl Response {
@@ -88,20 +90,7 @@ impl Client {
     /// A client for the instance at `url`, for example `https://errors.example.com`.
     pub fn new(url: &str, token: Secret, messages: Messages) -> Result<Self, Error> {
         let base = base_url(url)?;
-        install_crypto_provider();
-        let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(60))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|error| {
-                Error::new(
-                    Kind::Unexpected,
-                    format!("The CLI cannot start its HTTP client ({}).", error_chain(&error)),
-                    "Report this problem to the Mothtrap CLI project.",
-                )
-            })?;
+        let http = http_client()?;
         Ok(Self {
             http,
             base,
@@ -206,6 +195,7 @@ impl Client {
                 .map_err(|error| network_error(&self.base, &error))?;
             let status = response.status();
             let server_version = header_text(response.headers(), VERSION_HEADER);
+            let date = header_text(response.headers(), DATE.as_str());
             if let Some(version) = &server_version {
                 let _ = self.server_version.set(version.clone());
             }
@@ -240,9 +230,78 @@ impl Client {
                 status: status.as_u16(),
                 body: bytes.to_vec(),
                 server_version,
+                date,
             });
         }
     }
+}
+
+/// The answer of [`probe`], with any status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    pub status: u16,
+    pub body: Vec<u8>,
+    /// The `Mothtrap-Version` header, if the server sent it.
+    pub server_version: Option<String>,
+    /// The `Date` header, if the server sent it.
+    pub date: Option<String>,
+}
+
+/// Sends one `GET` with no token to `path` on the instance at `url`, for
+/// example `/healthz`. Each status is a success. Only a network failure is an
+/// error. `doctor` uses it before it has a token, and for the routes outside
+/// `/api/v1`.
+pub async fn probe(url: &str, path: &str, messages: Messages) -> Result<Probe, Error> {
+    let base = base_url(url)?;
+    let target = Url::parse(&format!("{base}{path}")).map_err(|error| {
+        Error::usage(
+            "invalid_url",
+            format!("The path {path} does not make a valid URL ({error})."),
+            "Give the address of the instance, for example https://errors.example.com.",
+        )
+    })?;
+    let http = http_client()?;
+    messages.detail(&format!("> GET {target}"));
+    let response = http
+        .get(target)
+        .header(ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(|error| network_error(&base, &error))?;
+    let status = response.status().as_u16();
+    let server_version = header_text(response.headers(), VERSION_HEADER);
+    let date = header_text(response.headers(), DATE.as_str());
+    messages.detail(&format!("< {status}"));
+    let body = response
+        .bytes()
+        .await
+        .map_err(|error| network_error(&base, &error))?
+        .to_vec();
+    Ok(Probe {
+        status,
+        body,
+        server_version,
+        date,
+    })
+}
+
+/// The HTTP client of each request: the `User-Agent`, the timeouts, and no
+/// redirects.
+fn http_client() -> Result<reqwest::Client, Error> {
+    install_crypto_provider();
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(60))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| {
+            Error::new(
+                Kind::Unexpected,
+                format!("The CLI cannot start its HTTP client ({}).", error_chain(&error)),
+                "Report this problem to the Mothtrap CLI project.",
+            )
+        })
 }
 
 /// One page of a list route: `{data: [...], meta: {next_cursor, ...}}`.
@@ -407,7 +466,7 @@ fn form_encode(text: &str) -> String {
 }
 
 /// Checks the instance URL and removes the trailing slash.
-fn base_url(url: &str) -> Result<String, Error> {
+pub fn base_url(url: &str) -> Result<String, Error> {
     let invalid = |reason: &str| {
         Error::usage(
             "invalid_url",
@@ -426,6 +485,22 @@ fn base_url(url: &str) -> Result<String, Error> {
         return Err(invalid("it has a user name or a password"));
     }
     Ok(parsed.as_str().trim_end_matches('/').to_owned())
+}
+
+/// True when `base` uses http to a host that is not this computer. Then the
+/// token goes over the network as plain text.
+pub fn is_plain_http_remote(base: &str) -> bool {
+    let Ok(url) = Url::parse(base) else {
+        return false;
+    };
+    if url.scheme() != "http" {
+        return false;
+    }
+    let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
+    if host == "localhost" || host.ends_with(".localhost") {
+        return false;
+    }
+    host.parse::<std::net::IpAddr>().map_or(true, |ip| !ip.is_loopback())
 }
 
 /// Replaces the value of `key` in the query of `url`.
@@ -551,6 +626,16 @@ mod tests {
     }
 
     #[test]
+    fn only_http_to_another_computer_is_plain_http_remote() {
+        assert!(is_plain_http_remote("http://errors.example.com"));
+        assert!(is_plain_http_remote("http://10.0.0.5:8080"));
+        assert!(!is_plain_http_remote("https://errors.example.com"));
+        assert!(!is_plain_http_remote("http://localhost:8080"));
+        assert!(!is_plain_http_remote("http://127.0.0.1:8080"));
+        assert!(!is_plain_http_remote("http://[::1]:8080"));
+    }
+
+    #[test]
     fn set_query_replaces_the_cursor() {
         let mut url = Url::parse("https://x.example/api/v1/issues?status=all&cursor=old").expect("a URL");
 
@@ -594,6 +679,7 @@ mod tests {
             status: 200,
             body: body.as_bytes().to_vec(),
             server_version: None,
+            date: None,
         };
 
         assert_eq!(response(r#"{"a":1}"#).json(), json!({"a": 1}));

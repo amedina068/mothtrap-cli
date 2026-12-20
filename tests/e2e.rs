@@ -365,6 +365,109 @@ fn projects_list_and_show_against_the_real_server() {
         .args(["projects", "list"])
         .run_blocking();
     assert_eq!(rejected.code, Some(11), "{rejected:?}");
+
+    auth_and_doctor_against_the_real_server(&server);
+}
+
+/// The commands of slice C8: `auth login`, `auth status`, `auth logout` and
+/// `doctor`. Server v0.6.0 has no `GET /api/v1/me`. There `auth login` exits
+/// 33 and stores nothing, and `doctor` fails the version check with exit 33.
+/// The test reads the answer of `/me` first, so it needs no change when
+/// `.server-ref` moves to v0.7.0.
+fn auth_and_doctor_against_the_real_server(server: &Server) {
+    let me = server.cli().args(["api", "GET", "/me"]).run_blocking();
+    let has_me = me.code != Some(21);
+    let home = tempfile::tempdir().expect("a temp dir");
+    let file = support::config_file(home.path());
+    let shows_token = |run: &Run| run.stdout.contains(&server.token) || run.stderr.contains(&server.token);
+
+    let login = Cli::new()
+        .home_at(home.path())
+        .args(["auth", "login", "--url", &server.url, "--with-token", "--verbose"])
+        .stdin(&format!("{}\n", server.token))
+        .run_blocking();
+    assert!(!shows_token(&login), "auth login must never show the token");
+    if has_me {
+        let data = ok_data(&login, "client.auth.login");
+        assert_eq!(data["user"]["email"], "qa@example.com");
+        assert_eq!(data["url"], server.url);
+        let text = std::fs::read_to_string(&file).expect("the config file");
+        assert!(text.contains(&server.token), "the config file holds the token");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).expect("metadata").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{mode:o}");
+        }
+
+        // auth status reads the stored token, and shows only its hint.
+        let status = Cli::new().home_at(home.path()).args(["auth", "status"]).run_blocking();
+        assert!(!shows_token(&status), "auth status must never show the token");
+        let data = ok_data(&status, "client.auth.status");
+        assert_eq!(data["source"]["token"]["kind"], "user_file");
+        assert_eq!(data["user"]["email"], "qa@example.com");
+
+        // auth logout removes the token one time, then changes nothing.
+        let first = Cli::new().home_at(home.path()).args(["auth", "logout"]).run_blocking();
+        assert_eq!(ok_data(&first, "client.auth.logout")["removed"], true);
+        let second = Cli::new().home_at(home.path()).args(["auth", "logout"]).run_blocking();
+        assert_eq!(ok_data(&second, "client.auth.logout")["removed"], false);
+    } else {
+        assert_eq!(login.code, Some(33), "{login:?}");
+        let error = &login.json()["errors"][0];
+        assert_eq!(error["code"], "server_too_old");
+        assert!(
+            error["message"].as_str().is_some_and(|text| text.contains("v0.7.0")),
+            "{error}"
+        );
+        assert!(!file.exists(), "auth login stores nothing on an old server");
+    }
+
+    // With no token and no terminal, a person must act.
+    let no_token = Cli::new()
+        .home_at(home.path())
+        .args(["auth", "login", "--url", &server.url])
+        .run_blocking();
+    assert_eq!(no_token.code, Some(15), "{no_token:?}");
+    assert_eq!(
+        no_token.json()["errors"][0]["next"],
+        format!("{}/settings/tokens", server.url)
+    );
+
+    // doctor: the server answers, the token works, and the project exists.
+    let doctor = server
+        .cli()
+        .env("MOTHTRAP_PROJECT", &server.project_slug)
+        .args(["doctor", "--verbose"])
+        .run_blocking();
+    assert!(!shows_token(&doctor), "doctor must never show the token");
+    let envelope = doctor.json();
+    assert_eq!(envelope["command"], "client.doctor");
+    let status_of = |name: &str| {
+        envelope["data"]["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .find(|check| check["name"] == name)
+            .and_then(|check| check["status"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    assert_eq!(status_of("url"), "ok", "{envelope}");
+    assert_eq!(status_of("reachable"), "ok", "{envelope}");
+    assert_eq!(status_of("project"), "ok", "{envelope}");
+    assert_eq!(status_of("clock"), "ok", "{envelope}");
+    if has_me {
+        assert_eq!(doctor.code, Some(0), "{envelope}");
+        for name in ["token", "server_version", "abilities"] {
+            assert_eq!(status_of(name), "ok", "{name}: {envelope}");
+        }
+    } else {
+        assert_eq!(doctor.code, Some(33), "{envelope}");
+        assert_eq!(status_of("token"), "warn", "{envelope}");
+        assert_eq!(status_of("server_version"), "fail", "{envelope}");
+        assert_eq!(envelope["errors"][0]["code"], "server_too_old");
+    }
 }
 
 /// The function of the in-app frame of the test event.

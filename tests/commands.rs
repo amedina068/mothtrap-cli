@@ -36,6 +36,9 @@ fn commands_json_describes_each_command() {
     assert_eq!(
         names,
         [
+            "auth login",
+            "auth status",
+            "auth logout",
             "projects list",
             "projects show",
             "issues list",
@@ -51,6 +54,7 @@ fn commands_json_describes_each_command() {
             "releases list",
             "sourcemaps upload",
             "sourcemaps list",
+            "doctor",
             "api",
             "commands",
             "completion"

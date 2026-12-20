@@ -3,6 +3,9 @@ source: src/commands/describe.rs
 expression: text
 ---
 COMMAND            WRITES  SUMMARY
+auth login         yes     Check an API token with the server, then store the URL and the token in the user config file
+auth status        no      Show the URL, the masked token, the project, the source of each setting, and the user of the token
+auth logout        yes     Remove the stored token of the URL from the user config file
 projects list      no      List the projects that the token can see, one page at a time or all of them
 projects show      no      Show one project by id or slug, with its connection values and masked keys
 issues list        no      List the issues of the project, with the filters of the dashboard
@@ -18,6 +21,7 @@ events show        no      Show one event of the project by its id, with its iss
 releases list      no      List the releases of the project, newest first, with their counts of events and new issues
 sourcemaps upload  yes     Check the source maps on this computer, then upload them to a release in groups of 20 files and 48 MiB
 sourcemaps list    no      List the stored source maps of a release
+doctor             no      Check the URL, the server, the token, the abilities, the project and the clock of this computer
 api                yes     Call any /api/v1 route with the token. The data is the answer body
 commands           no      Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes
 completion         no      Print the shell completion script for bash, zsh, fish or PowerShell

@@ -3,8 +3,12 @@
 use clap::{ArgAction, Args, Parser, Subcommand};
 
 use crate::commands::api::ApiArgs;
+use crate::commands::auth::login::LoginArgs;
+use crate::commands::auth::logout::LogoutArgs;
+use crate::commands::auth::status::StatusArgs;
 use crate::commands::completion::CompletionArgs;
 use crate::commands::describe::CommandsArgs;
+use crate::commands::doctor::DoctorArgs;
 use crate::commands::events::list::ListArgs as EventsListArgs;
 use crate::commands::events::show::ShowArgs as EventsShowArgs;
 use crate::commands::issues::assign::AssignArgs;
@@ -96,6 +100,12 @@ pub struct GlobalArgs {
 /// `crate::registry::REGISTRY`. A test fails when one of them is missing.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Store, show and remove the API token of an instance.
+    Auth {
+        #[command(subcommand)]
+        command: AuthCommand,
+    },
+
     /// List the projects, or show one project.
     Projects {
         #[command(subcommand)]
@@ -126,6 +136,9 @@ pub enum Command {
         command: SourcemapsCommand,
     },
 
+    /// Check the URL, the server, the token, the abilities, the project and the clock of this computer.
+    Doctor(DoctorArgs),
+
     /// Call any /api/v1 route with the token. The data is the answer body.
     Api(ApiArgs),
 
@@ -134,6 +147,19 @@ pub enum Command {
 
     /// Print the shell completion script for bash, zsh, fish or PowerShell.
     Completion(CompletionArgs),
+}
+
+/// The commands of `mothtrap auth`.
+#[derive(Debug, Subcommand)]
+pub enum AuthCommand {
+    /// Check an API token with the server, then store the URL and the token in the user config file.
+    Login(LoginArgs),
+
+    /// Show the URL, the masked token, the project, the source of each setting, and the user of the token.
+    Status(StatusArgs),
+
+    /// Remove the stored token of the URL from the user config file.
+    Logout(LogoutArgs),
 }
 
 /// The commands of `mothtrap projects`.

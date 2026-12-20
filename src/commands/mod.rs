@@ -4,10 +4,13 @@
 //! Each module also has a `META` entry for `crate::registry::REGISTRY`.
 
 pub mod api;
+pub mod auth;
 pub mod completion;
 pub mod describe;
+pub mod doctor;
 pub mod events;
 pub mod issues;
+pub mod me;
 pub mod projects;
 pub mod releases;
 pub mod sourcemaps;
