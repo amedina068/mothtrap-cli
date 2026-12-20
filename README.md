@@ -4,16 +4,16 @@
 
 ## Status
 
-This project is in early development. No release exists yet. [docs/PLAN.md](docs/PLAN.md) is the plan for v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
+The current release is [v0.1.0](https://github.com/amedina068/mothtrap-cli/releases/tag/v0.1.0). It needs Mothtrap server v0.7.0 or later. [docs/PLAN.md](docs/PLAN.md) is the plan of v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
 
 ## Install
 
-The commands work after the first release. Each method installs the same binary, `mothtrap`.
+Each method installs the same binary, `mothtrap`.
 
 | Method | Command | Available |
 |---|---|---|
-| Shell (Linux, macOS) | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.sh \| sh` | From the first release |
-| PowerShell (Windows) | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.ps1 \| iex"` | From the first release |
+| Shell (Linux, macOS) | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.sh \| sh` | Available |
+| PowerShell (Windows) | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.ps1 \| iex"` | Available |
 | Homebrew | `brew install amedina068/tap/mothtrap` | Later (stable releases only) |
 | cargo binstall | `cargo binstall mothtrap-cli` | When the crate is on crates.io |
 | cargo install | `cargo install mothtrap-cli --locked` | When the crate is on crates.io |
