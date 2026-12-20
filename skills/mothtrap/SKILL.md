@@ -37,6 +37,14 @@ mothtrap doctor
 
 With no token and no terminal, `auth login` exits 15, and `next` has the URL of the token page.
 
+## Connect an MCP client
+
+`mcp connect` prints the MCP config of Claude Code, Codex or Cursor for the `/mcp` server of the instance. `--write` applies it, and makes a backup of each file before a change. The config holds only the name `MOTHTRAP_TOKEN`, never the token.
+
+```sh
+mothtrap mcp connect --client all --write
+```
+
 ## Settings
 
 The CLI reads each setting in this order:
@@ -174,10 +182,16 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 
 | Command | Summary |
 |---|---|
+| `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN. |
+
+The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/mcp.md](references/mcp.md).
+
+| Command | Summary |
+|---|---|
 | `mothtrap doctor` | Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer. |
 | `mothtrap api` | Call any /api/v1 route with the token. The data is the answer body. |
 | `mothtrap commands` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. |
 | `mothtrap completion` | Print the shell completion script for bash, zsh, fish or PowerShell. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/tools.md](references/tools.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: 70ead257223d76d645c2860d252c3e0331dcb11fb25177d198c55959888daa89 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 4de9429af39672456478a421ce774f2d6891dff2d0907842d27d67a671673f2a -->

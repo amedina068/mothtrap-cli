@@ -1,0 +1,11 @@
+# Set the token first. Create one on https://errors.example.test/settings/tokens, or run docker exec mothtrap mothtrap token:create --name=agent.
+export MOTHTRAP_TOKEN=<token>
+codex mcp add mothtrap --url https://errors.example.test/mcp --bearer-token-env-var MOTHTRAP_TOKEN
+
+# Or add this to ~/.codex/config.toml:
+[mcp_servers.mothtrap]
+url = "https://errors.example.test/mcp"
+bearer_token_env_var = "MOTHTRAP_TOKEN"
+
+# The instance-admin server runs over stdio on the server:
+claude mcp add mothtrap-admin -- ssh <host> docker exec -i mothtrap mothtrap mcp:start mothtrap-admin

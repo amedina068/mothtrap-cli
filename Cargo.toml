@@ -113,6 +113,10 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt", "time"] }
 # The user config file.
 toml = "1"
+# `mcp connect --write` changes ~/.codex/config.toml and keeps the comments
+# and the order of the other entries. It uses the parser of `toml`, so it
+# adds one crate. The license is MIT OR Apache-2.0.
+toml_edit = "0.25.22"
 
 # The release binary.
 # - `lto` and `codegen-units` trade a longer build for a smaller and faster binary.

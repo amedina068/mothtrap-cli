@@ -60,6 +60,7 @@ fn commands_json_describes_each_command() {
             "skills install",
             "skills status",
             "skills uninstall",
+            "mcp connect",
             "doctor",
             "api",
             "commands",

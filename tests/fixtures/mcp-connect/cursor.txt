@@ -1,0 +1,14 @@
+# ~/.cursor/mcp.json
+{
+    "mcpServers": {
+        "mothtrap": {
+            "url": "https://errors.example.test/mcp",
+            "headers": {
+                "Authorization": "Bearer ${env:MOTHTRAP_TOKEN}"
+            }
+        }
+    }
+}
+
+# The instance-admin server runs over stdio on the server:
+claude mcp add mothtrap-admin -- ssh <host> docker exec -i mothtrap mothtrap mcp:start mothtrap-admin
