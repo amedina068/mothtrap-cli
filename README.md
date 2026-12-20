@@ -4,7 +4,7 @@
 
 ## Status
 
-This project is in early development. No release exists yet. [docs/PLAN.md](docs/PLAN.md) is the plan for v0.1.0.
+This project is in early development. No release exists yet. [docs/PLAN.md](docs/PLAN.md) is the plan for v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
 
 ## Commands that work now
 

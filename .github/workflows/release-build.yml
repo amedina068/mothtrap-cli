@@ -1,0 +1,126 @@
+name: Release build
+
+# A dry run of the release build on each pull request. release.yml builds
+# only on a tag, so this workflow finds a broken release build before the tag.
+#
+# - The build job runs `dist build` for the two Linux targets on the runners
+#   of release.yml. It uses musl, ring and cargo-auditable, the same as a
+#   release. It writes the binary size and the start time of
+#   `mothtrap --version` to the job summary. The numbers never fail the job.
+# - The pins job checks that each action is pinned to a full commit SHA.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Release build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # The runners and the dist archives of release.yml. The SHA-256 values
+      # are from the .sha256 files of the dist release of dist-workspace.toml.
+      # A new dist version needs new values.
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-22.04
+            dist-archive: cargo-dist-x86_64-unknown-linux-gnu.tar.xz
+            dist-sha256: 7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-22.04-arm
+            dist-archive: cargo-dist-aarch64-unknown-linux-gnu.tar.xz
+            dist-sha256: 58efb33edf01342875bfd0c3ce2befa9d73075579ca1b3e5dd75b98c88f92e83
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml selects the toolchain, the same as in release.yml.
+      - name: Install the toolchain and the target
+        run: |
+          rustup toolchain install
+          rustup target add "${{ matrix.target }}"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-${{ matrix.target }}
+
+      # musl-gcc compiles the C code of ring. release.yml installs the same package.
+      - name: Install musl-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-auditable@0.7.8,hyperfine@2.0.0
+
+      - name: Install dist
+        env:
+          DIST_ARCHIVE: ${{ matrix.dist-archive }}
+          DIST_SHA256: ${{ matrix.dist-sha256 }}
+        run: |
+          version=$(sed -n 's/^cargo-dist-version = "\(.*\)"$/\1/p' dist-workspace.toml)
+          curl --proto '=https' --tlsv1.2 -fsSLo "$RUNNER_TEMP/$DIST_ARCHIVE" \
+            "https://github.com/axodotdev/cargo-dist/releases/download/v$version/$DIST_ARCHIVE"
+          echo "$DIST_SHA256  $RUNNER_TEMP/$DIST_ARCHIVE" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/$DIST_ARCHIVE" -C "$RUNNER_TEMP"
+          install -m 755 "$RUNNER_TEMP/${DIST_ARCHIVE%.tar.xz}/dist" "$HOME/.cargo/bin/dist"
+          dist --version
+
+      - name: Build the release archive
+        run: dist build --artifacts=local --target="${{ matrix.target }}" --print=linkage
+
+      - name: Measure the binary
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bin="target/$TARGET/dist/mothtrap"
+          archive="target/distrib/mothtrap-cli-$TARGET.tar.xz"
+          "$bin" --version
+          bytes=$(stat -c %s "$bin")
+          archive_bytes=$(stat -c %s "$archive")
+          hyperfine --shell=none --warmup 20 --runs 200 \
+            --export-json "$RUNNER_TEMP/start.json" "$bin --version"
+          ms() { jq -r ".results[0].$1 * 1000 * 100 | round / 100" "$RUNNER_TEMP/start.json"; }
+          mib() { awk -v b="$1" 'BEGIN { printf "%.2f", b / 1048576 }'; }
+          {
+            echo "### Release binary: $TARGET"
+            echo
+            echo "| Measure | Value |"
+            echo "|---|---|"
+            echo "| Binary size | $(mib "$bytes") MiB ($bytes bytes) |"
+            echo "| Archive size (.tar.xz) | $(mib "$archive_bytes") MiB ($archive_bytes bytes) |"
+            echo "| Start time of \`mothtrap --version\`, mean | $(ms mean) ms |"
+            echo "| Start time, median | $(ms median) ms |"
+            echo "| Start time, min and max | $(ms min) ms and $(ms max) ms |"
+            echo
+            echo "\`file\`: $(file -b "$bin")"
+            echo
+            echo "hyperfine: 200 runs after 20 warmup runs, with no shell. The plan estimated 5 to 9 MB. This job does not fail on the numbers."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  pins:
+    name: Action pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the action pins
+        run: scripts/check-action-pins.sh
