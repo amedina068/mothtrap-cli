@@ -29,6 +29,7 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 - `tests/`: the tests that run the real binary. `tests/e2e.rs` runs the binary against the real server image. `cargo test` skips it.
 - `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
 - `.server-ref`: the server tag that CI tests against.
+- `.server-digest`: the digest of the server image of `.server-ref`. The e2e tests pull the image by this digest.
 
 ## Add a command
 
@@ -43,6 +44,7 @@ The registry is the one source of truth for each command. Clap gives the name pa
 7. Add the dispatch line to `execute` in `src/lib.rs`. Use `META.command()` as the envelope name.
 8. Run `cargo test`. Then accept the new `commands --json` snapshot with `INSTA_UPDATE=always cargo test` and read the diff.
 9. Run `cargo xtask skills` to write the new command into the skill reference files. Commit `skills/`.
+10. Add a row for the command to `COVERAGE` in `tests/e2e.rs`. Run the command in an e2e test, or give the reason for a skip. A test fails when a command has no row.
 
 Do not write an `after_help` with examples in clap. The registry adds the examples of `META` to `--help`. A group command, for example `issues`, gets the first example of each command in the group.
 
@@ -72,7 +74,7 @@ The skill text has two sources. A person writes `skills-src/<name>/body.md`. The
 - Add a dependency only when the slice needs it. `cargo machete` fails on an unused dependency.
 - Pin each GitHub Action to a full commit SHA, with the version in a comment.
 - If you change a toolchain version, change it in `rust-toolchain.toml`, `ci.yml`, `audit.yml` and `Cargo.toml` together.
-- If you change `.server-ref`, make a pull request for that change only.
+- If you change `.server-ref`, make a pull request for that change only. Change `.server-digest` in the same pull request. The section "Pin the server image" tells how.
 - Write docs, comments of more than one line, commit messages and pull request text in Simple English (ASD-STE100, pragmatic mode).
 
 ## Checks
@@ -92,6 +94,18 @@ If Docker runs on your computer, also run the e2e tests. They start the server i
 ```sh
 cargo test --test e2e -- --ignored
 ```
+
+Each e2e test starts its own server container, so the tests are independent. The containers and volumes have names that start with `mothtrap-cli-e2e-`. The tests use a free port on 127.0.0.1. They never touch a container or a volume with another name.
+
+### Pin the server image
+
+`.server-ref` is the tag for persons. `.server-digest` is the digest of the multi-platform image of that tag. To get the digest of a new tag, run:
+
+```sh
+docker buildx imagetools inspect ghcr.io/amedina068/mothtrap:0.7.0 --format '{{.Manifest.Digest}}'
+```
+
+Write the result, for example `sha256:6fe9...`, to `.server-digest`. A test makes sure that the file holds one SHA-256 digest.
 
 If `cargo-deny` is installed, run `cargo deny --locked check licenses bans sources`. If `cargo-audit` is installed, run `cargo audit --deny warnings`. CI runs both.
 

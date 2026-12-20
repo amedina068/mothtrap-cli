@@ -7,17 +7,29 @@
 //! cargo test --test e2e -- --ignored
 //! ```
 //!
-//! The image is `ghcr.io/amedina068/mothtrap:<tag>`, with the tag of
-//! `.server-ref` (no `v`). `MOTHTRAP_E2E_IMAGE` replaces the image.
+//! The image is `ghcr.io/amedina068/mothtrap:<tag>@<digest>`. The tag comes
+//! from `.server-ref` (no `v`) and the digest from `.server-digest`. Docker
+//! uses the digest, so a new push to the same tag does not change the test.
+//! `MOTHTRAP_E2E_IMAGE` replaces the image.
 //!
-//! Each run makes a new container and a new volume, both with names that start
-//! with `mothtrap-cli-e2e-`. Docker gives a free port on 127.0.0.1. The guard
-//! removes the container and the volume when the test ends or fails.
+//! Each test makes its own container and volume, both with names that start
+//! with `mothtrap-cli-e2e-`. Thus the tests are independent and run in
+//! parallel. A server starts in about 2 seconds, so one server for each test
+//! costs less than the order rules of one shared server. Docker gives a free
+//! port on 127.0.0.1. The guard removes the container and the volume when the
+//! test ends or fails.
+//!
+//! [`COVERAGE`] names the e2e test of each command of the registry, or the
+//! reason for a skip. Two tests with no Docker keep the table equal to
+//! `mothtrap commands --json`.
 
 mod support;
 
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::path::Path;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -25,6 +37,66 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use support::{Cli, Run};
+
+/// The e2e case of one registry command.
+enum Case {
+    /// The name of the e2e test function that runs the command.
+    Test(&'static str),
+    /// The command is not in the e2e set, for this reason.
+    Skip(&'static str),
+}
+
+/// Each command of `mothtrap commands --json` and its e2e case.
+const COVERAGE: &[(&str, Case)] = &[
+    ("auth login", Case::Test("auth_and_doctor_against_the_real_server")),
+    ("auth status", Case::Test("auth_and_doctor_against_the_real_server")),
+    ("auth logout", Case::Test("auth_and_doctor_against_the_real_server")),
+    ("projects list", Case::Test("projects_against_the_real_server")),
+    ("projects show", Case::Test("projects_against_the_real_server")),
+    ("issues list", Case::Test("issues_read_against_the_real_server")),
+    ("issues show", Case::Test("issues_read_against_the_real_server")),
+    ("issues resolve", Case::Test("issue_writes_against_the_real_server")),
+    ("issues unresolve", Case::Test("issue_writes_against_the_real_server")),
+    ("issues mute", Case::Test("issue_writes_against_the_real_server")),
+    ("issues assign", Case::Test("issue_writes_against_the_real_server")),
+    ("issues comment", Case::Test("issue_writes_against_the_real_server")),
+    ("issues comments", Case::Test("issue_writes_against_the_real_server")),
+    ("events list", Case::Test("events_and_releases_against_the_real_server")),
+    ("events show", Case::Test("events_and_releases_against_the_real_server")),
+    (
+        "releases list",
+        Case::Test("events_and_releases_against_the_real_server"),
+    ),
+    ("sourcemaps upload", Case::Test("sourcemaps_against_the_real_server")),
+    ("sourcemaps list", Case::Test("sourcemaps_against_the_real_server")),
+    ("deploys new", Case::Test("deploys_against_the_real_server")),
+    ("skills list", Case::Test("skills_in_a_temp_home")),
+    ("skills read", Case::Test("skills_in_a_temp_home")),
+    ("skills install", Case::Test("skills_in_a_temp_home")),
+    ("skills status", Case::Test("skills_in_a_temp_home")),
+    ("skills uninstall", Case::Test("skills_in_a_temp_home")),
+    ("mcp connect", Case::Test("mcp_connect_against_the_real_server")),
+    ("doctor", Case::Test("auth_and_doctor_against_the_real_server")),
+    ("api", Case::Test("api_against_the_real_server")),
+    (
+        "commands",
+        Case::Skip("A local command with no server call. tests/commands.rs has its snapshot."),
+    ),
+    (
+        "completion",
+        Case::Skip("A local command with no server call. tests/commands.rs covers each shell."),
+    ),
+];
+
+/// The flags that the e2e tests do not run, and the reason.
+#[expect(dead_code, reason = "The list documents the skips. No code reads it.")]
+const SKIPPED_FLAGS: &[(&str, &str)] = &[(
+    "mcp connect --write",
+    "It runs claude mcp add, or it changes the files of the agent clients in the home folder. tests/mcp.rs covers it with a temp HOME and a fake claude binary.",
+)];
+
+/// The source of this file. The coverage test reads the test functions.
+const SOURCE: &str = include_str!("e2e.rs");
 
 /// The prefix of each container and volume name.
 const NAME_PREFIX: &str = "mothtrap-cli-e2e-";
@@ -61,6 +133,12 @@ impl Drop for Server {
     }
 }
 
+/// The issue that [`Server::start_with_issue`] made from one event.
+struct Issue {
+    id: u64,
+    short_id: String,
+}
+
 fn docker(args: &[&str]) -> Output {
     Command::new("docker")
         .args(args)
@@ -79,17 +157,27 @@ fn docker_ok(args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-/// The server image: `MOTHTRAP_E2E_IMAGE`, or the tag of `.server-ref`.
+/// Reads one file of the repo root, with no space at the ends.
+fn repo_file(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read {name}: {error}"))
+        .trim()
+        .to_owned()
+}
+
+/// The server image: `MOTHTRAP_E2E_IMAGE`, or the tag of `.server-ref` with
+/// the digest of `.server-digest`.
 fn image() -> String {
     if let Ok(image) = std::env::var("MOTHTRAP_E2E_IMAGE")
         && !image.trim().is_empty()
     {
         return image.trim().to_owned();
     }
-    let reference =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/.server-ref")).expect("read .server-ref");
-    let tag = reference.trim().trim_start_matches('v');
-    format!("ghcr.io/amedina068/mothtrap:{tag}")
+    let reference = repo_file(".server-ref");
+    let tag = reference.trim_start_matches('v');
+    let digest = repo_file(".server-digest");
+    format!("ghcr.io/amedina068/mothtrap:{tag}@{digest}")
 }
 
 /// True when `GET /up` answers 200.
@@ -105,6 +193,15 @@ fn is_up(address: &str) -> bool {
     let mut answer = String::new();
     let _ = stream.read_to_string(&mut answer);
     answer.starts_with("HTTP/1.1 200")
+}
+
+/// Waits on the test thread. The e2e tests have no Tokio runtime.
+fn pause(time: Duration) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "This test has no Tokio runtime. It waits on the test thread."
+    )]
+    std::thread::sleep(time);
 }
 
 impl Server {
@@ -167,11 +264,7 @@ impl Server {
                     String::from_utf8_lossy(&logs.stderr)
                 );
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "This test has no Tokio runtime. It waits on the test thread."
-            )]
-            std::thread::sleep(Duration::from_secs(1));
+            pause(Duration::from_secs(1));
         }
 
         let output = docker(&[
@@ -204,6 +297,36 @@ impl Server {
         server
     }
 
+    /// Starts the server, sends the event of [`error_batch`], and waits until
+    /// the worker makes the issue.
+    fn start_with_issue() -> (Self, Issue) {
+        let server = Self::start();
+        server.send_batch(&error_batch());
+        let started = Instant::now();
+        let list = loop {
+            let data = ok_data(
+                &server
+                    .cli()
+                    .args(["issues", "list", "--project", &server.project_slug])
+                    .run_blocking(),
+                "client.issues.list",
+            );
+            if data["items"].as_array().is_some_and(|items| !items.is_empty()) {
+                break data;
+            }
+            assert!(
+                started.elapsed() < INGEST_TIMEOUT,
+                "no issue after {} s",
+                INGEST_TIMEOUT.as_secs()
+            );
+            pause(Duration::from_secs(1));
+        };
+        let issue = &list["items"][0];
+        let id = issue["id"].as_u64().expect("an issue id");
+        let short_id = issue["short_id"].as_str().expect("a short id").to_owned();
+        (server, Issue { id, short_id })
+    }
+
     /// Sends one batch of the ingest protocol v1 with the server key, and
     /// waits for `202`. The ingest reads the keys from a snapshot that it
     /// reloads each 5 seconds, so a new key gets `403 invalid_key` for a short
@@ -211,7 +334,7 @@ impl Server {
     fn send_batch(&self, batch: &Value) {
         let started = Instant::now();
         loop {
-            let (status, body) = self.post_batch(batch);
+            let (status, body) = self.post("/api/ingest/v1/batch", &self.ingest_key, &batch.to_string(), &[]);
             if status.starts_with("HTTP/1.1 202") {
                 return;
             }
@@ -221,30 +344,31 @@ impl Server {
                     && started.elapsed() < KEY_RELOAD_TIMEOUT,
                 "the ingest answered {status}: {body}"
             );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "This test has no Tokio runtime. It waits on the test thread."
-            )]
-            std::thread::sleep(Duration::from_secs(2));
+            pause(Duration::from_secs(2));
         }
     }
 
-    /// One `POST` of a batch. The answer is the status line and the body. The
-    /// error body has a code and a message, never the key.
-    fn post_batch(&self, batch: &Value) -> (String, String) {
-        let body = batch.to_string();
-        let request = format!(
-            "POST /api/ingest/v1/batch HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+    /// One JSON `POST` with a bearer secret. The answer is the status line
+    /// and the body. The caller shows only the answer, never the secret.
+    fn post(&self, path: &str, bearer: &str, body: &str, headers: &[(&str, &str)]) -> (String, String) {
+        let mut request = format!(
+            "POST {path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
             self.address,
-            self.ingest_key,
             body.len()
         );
+        if !bearer.is_empty() {
+            let _ = write!(request, "Authorization: Bearer {bearer}\r\n");
+        }
+        for (name, value) in headers {
+            let _ = write!(request, "{name}: {value}\r\n");
+        }
+        request.push_str("\r\n");
+        request.push_str(body);
         let mut stream = TcpStream::connect(&self.address).expect("connect to the server");
         stream
             .set_read_timeout(Some(Duration::from_secs(30)))
             .expect("set a read timeout");
-        stream.write_all(request.as_bytes()).expect("send the batch");
+        stream.write_all(request.as_bytes()).expect("send the request");
         let mut answer = String::new();
         let _ = stream.read_to_string(&mut answer);
         let status = answer.lines().next().unwrap_or_default().to_owned();
@@ -260,6 +384,11 @@ impl Server {
         Cli::new()
             .env("MOTHTRAP_URL", &self.url)
             .env("MOTHTRAP_TOKEN", &self.token)
+    }
+
+    /// True when the output of a run holds the token.
+    fn shows_token(&self, run: &Run) -> bool {
+        run.stdout.contains(&self.token) || run.stderr.contains(&self.token)
     }
 }
 
@@ -280,9 +409,70 @@ fn slugs(data: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The text of the test function `name` in this file, with no white space.
+fn test_body(name: &str) -> Option<String> {
+    let start = SOURCE.find(&format!("\nfn {name}() {{\n"))?;
+    let attributes = &SOURCE[start.saturating_sub(200)..start];
+    if !attributes.contains("#[test]") || !attributes.contains("#[ignore") {
+        return None;
+    }
+    let end = SOURCE[start..].find("\n}\n").map_or(SOURCE.len(), |end| start + end);
+    Some(SOURCE[start..end].chars().filter(|c| !c.is_whitespace()).collect())
+}
+
+#[test]
+fn each_registry_command_has_an_e2e_case() {
+    let run = Cli::new().args(["commands", "--json"]).run_blocking();
+    let data = ok_data(&run, "client.commands");
+    let registry: BTreeSet<String> = data["commands"]
+        .as_array()
+        .expect("commands")
+        .iter()
+        .map(|command| command["name"].as_str().expect("a name").to_owned())
+        .collect();
+    let table: BTreeSet<String> = COVERAGE.iter().map(|(path, _)| (*path).to_owned()).collect();
+    assert_eq!(table.len(), COVERAGE.len(), "a command is two times in COVERAGE");
+    let missing: Vec<&String> = registry.difference(&table).collect();
+    assert!(
+        missing.is_empty(),
+        "these commands have no e2e case: {missing:?}. Add an e2e test and a COVERAGE row, or a row with Case::Skip and the reason."
+    );
+    let extra: Vec<&String> = table.difference(&registry).collect();
+    assert!(extra.is_empty(), "these COVERAGE rows name no command: {extra:?}");
+}
+
+#[test]
+fn each_e2e_case_is_an_e2e_test_that_runs_its_command() {
+    for (path, case) in COVERAGE {
+        match case {
+            Case::Skip(reason) => assert!(!reason.trim().is_empty(), "{path}: a skip needs a reason"),
+            Case::Test(name) => {
+                let body = test_body(name)
+                    .unwrap_or_else(|| panic!("{path}: no #[test] #[ignore] function {name} in tests/e2e.rs"));
+                let words: Vec<String> = path.split(' ').map(|word| format!("\"{word}\"")).collect();
+                let call = words.join(",");
+                assert!(
+                    body.contains(&call),
+                    "{path}: the test {name} does not run [{call}] in its own body"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_server_digest_is_a_sha256_digest() {
+    let digest = repo_file(".server-digest");
+    let hex = digest.strip_prefix("sha256:").unwrap_or_default();
+    assert!(
+        hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+        ".server-digest must be sha256:<64 lowercase hex characters>, not {digest:?}"
+    );
+}
+
 #[test]
 #[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
-fn projects_list_and_show_against_the_real_server() {
+fn projects_against_the_real_server() {
     let server = Server::start();
     let id = server.project_id.to_string();
     let slug = server.project_slug.as_str();
@@ -365,19 +555,67 @@ fn projects_list_and_show_against_the_real_server() {
         .args(["projects", "list"])
         .run_blocking();
     assert_eq!(rejected.code, Some(11), "{rejected:?}");
-
-    auth_and_doctor_against_the_real_server(&server);
-    deploys_against_the_real_server(&server);
 }
 
-/// `deploys new` of slice C10. Server v0.6.0 has no deploy route. There the
-/// CLI exits 33 and keeps the id in `data`. Server v0.7.0 answers 201, then
-/// 200 for a replay with the same id. The test reads the answer of `/me`
-/// first, so it needs no change when `.server-ref` moves to v0.7.0.
-fn deploys_against_the_real_server(server: &Server) {
+/// `api` of slice C2: a read, a write from a file, all the pages, and the
+/// errors.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn api_against_the_real_server() {
+    let server = Server::start();
+
+    // GET /me gives the user of the token. The answer body is under data.
+    let me = ok_data(&server.cli().args(["api", "GET", "/me"]).run_blocking(), "client.api");
+    assert_eq!(me["data"]["user"]["email"], "qa@example.com", "{me}");
+    assert!(
+        me["data"]["token"]["abilities"]
+            .as_array()
+            .is_some_and(|abilities| abilities.contains(&json!("issues:write"))),
+        "{me}"
+    );
+
+    // POST with a body from a file, then --paginate reads both projects.
+    let folder = tempfile::tempdir().expect("a temp dir");
+    let body = folder.path().join("project.json");
+    std::fs::write(&body, r#"{"name": "From file"}"#).expect("write the body");
+    let created = ok_data(
+        &server
+            .cli()
+            .args(["api", "POST", "/projects", "-d", &format!("@{}", body.display())])
+            .run_blocking(),
+        "client.api",
+    );
+    assert_eq!(created["data"]["slug"], "from-file", "{created}");
+    let pages = ok_data(
+        &server
+            .cli()
+            .args(["api", "GET", "/projects?per_page=1", "--paginate"])
+            .run_blocking(),
+        "client.api",
+    );
+    let pages_text = pages.to_string();
+    let listed = pages["data"].as_array().map(Vec::len);
+    assert_eq!(listed, Some(2), "{pages_text}");
+
+    // The errors: an unknown route and a method that the route does not take.
+    let missing = server.cli().args(["api", "GET", "/no-such-route"]).run_blocking();
+    assert_eq!(missing.code, Some(21), "{missing:?}");
+    assert_eq!(missing.json()["errors"][0]["code"], "not_found");
+    let method = server.cli().args(["api", "DELETE", "/projects/999999"]).run_blocking();
+    assert_eq!(method.code, Some(1), "{method:?}");
+    assert_eq!(method.json()["errors"][0]["code"], "method_not_allowed");
+    assert!(!server.shows_token(&method), "api must never show the token");
+}
+
+/// `deploys new` of slice C10. Server v0.7.0 answers 201, then 200 for a
+/// replay with the same id.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn deploys_against_the_real_server() {
     const SHA: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
     const ID: &str = "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f";
     const VERSION: &str = "e2e@2.0.0+build/7";
+    let server = Server::start();
     let slug = server.project_slug.as_str();
     // A folder with no git repository, so the commit comes from the flags.
     let folder = tempfile::tempdir().expect("a temp dir");
@@ -408,7 +646,7 @@ fn deploys_against_the_real_server(server: &Server) {
         ])
     };
 
-    // A dry run works on each server, with no URL and no token.
+    // A dry run works with no URL and no token.
     let dry = ok_data(
         &deploy(Cli::new(), &server.project_id.to_string())
             .args(["--dry-run"])
@@ -424,17 +662,7 @@ fn deploys_against_the_real_server(server: &Server) {
     );
     assert_eq!(dry["request"]["body"]["id"], ID);
 
-    let me = server.cli().args(["api", "GET", "/me"]).run_blocking();
-    let first = deploy(server.cli(), slug).run_blocking();
-    if me.code == Some(21) {
-        assert_eq!(first.code, Some(33), "{first:?}");
-        let envelope = first.json();
-        assert_eq!(envelope["errors"][0]["code"], "server_too_old", "{envelope}");
-        assert_eq!(envelope["data"]["client_id"], ID, "{envelope}");
-        return;
-    }
-
-    let created = ok_data(&first, "client.deploys.new");
+    let created = ok_data(&deploy(server.cli(), slug).run_blocking(), "client.deploys.new");
     assert_eq!(created["created"], true, "{created}");
     assert_eq!(created["client_id"], ID);
     assert_eq!(created["deploy"]["client_id"], ID);
@@ -453,58 +681,44 @@ fn deploys_against_the_real_server(server: &Server) {
 }
 
 /// The commands of slice C8: `auth login`, `auth status`, `auth logout` and
-/// `doctor`. Server v0.6.0 has no `GET /api/v1/me`. There `auth login` exits
-/// 33 and stores nothing, and `doctor` fails the version check with exit 33.
-/// The test reads the answer of `/me` first, so it needs no change when
-/// `.server-ref` moves to v0.7.0.
-fn auth_and_doctor_against_the_real_server(server: &Server) {
-    let me = server.cli().args(["api", "GET", "/me"]).run_blocking();
-    let has_me = me.code != Some(21);
+/// `doctor`.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn auth_and_doctor_against_the_real_server() {
+    let server = Server::start();
     let home = tempfile::tempdir().expect("a temp dir");
     let file = support::config_file(home.path());
-    let shows_token = |run: &Run| run.stdout.contains(&server.token) || run.stderr.contains(&server.token);
 
     let login = Cli::new()
         .home_at(home.path())
         .args(["auth", "login", "--url", &server.url, "--with-token", "--verbose"])
         .stdin(&format!("{}\n", server.token))
         .run_blocking();
-    assert!(!shows_token(&login), "auth login must never show the token");
-    if has_me {
-        let data = ok_data(&login, "client.auth.login");
-        assert_eq!(data["user"]["email"], "qa@example.com");
-        assert_eq!(data["url"], server.url);
-        let text = std::fs::read_to_string(&file).expect("the config file");
-        assert!(text.contains(&server.token), "the config file holds the token");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&file).expect("metadata").permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600, "{mode:o}");
-        }
-
-        // auth status reads the stored token, and shows only its hint.
-        let status = Cli::new().home_at(home.path()).args(["auth", "status"]).run_blocking();
-        assert!(!shows_token(&status), "auth status must never show the token");
-        let data = ok_data(&status, "client.auth.status");
-        assert_eq!(data["source"]["token"]["kind"], "user_file");
-        assert_eq!(data["user"]["email"], "qa@example.com");
-
-        // auth logout removes the token one time, then changes nothing.
-        let first = Cli::new().home_at(home.path()).args(["auth", "logout"]).run_blocking();
-        assert_eq!(ok_data(&first, "client.auth.logout")["removed"], true);
-        let second = Cli::new().home_at(home.path()).args(["auth", "logout"]).run_blocking();
-        assert_eq!(ok_data(&second, "client.auth.logout")["removed"], false);
-    } else {
-        assert_eq!(login.code, Some(33), "{login:?}");
-        let error = &login.json()["errors"][0];
-        assert_eq!(error["code"], "server_too_old");
-        assert!(
-            error["message"].as_str().is_some_and(|text| text.contains("v0.7.0")),
-            "{error}"
-        );
-        assert!(!file.exists(), "auth login stores nothing on an old server");
+    assert!(!server.shows_token(&login), "auth login must never show the token");
+    let data = ok_data(&login, "client.auth.login");
+    assert_eq!(data["user"]["email"], "qa@example.com");
+    assert_eq!(data["url"], server.url);
+    let text = std::fs::read_to_string(&file).expect("the config file");
+    assert!(text.contains(&server.token), "the config file holds the token");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{mode:o}");
     }
+
+    // auth status reads the stored token, and shows only its hint.
+    let status = Cli::new().home_at(home.path()).args(["auth", "status"]).run_blocking();
+    assert!(!server.shows_token(&status), "auth status must never show the token");
+    let data = ok_data(&status, "client.auth.status");
+    assert_eq!(data["source"]["token"]["kind"], "user_file");
+    assert_eq!(data["user"]["email"], "qa@example.com");
+
+    // auth logout removes the token one time, then changes nothing.
+    let first = Cli::new().home_at(home.path()).args(["auth", "logout"]).run_blocking();
+    assert_eq!(ok_data(&first, "client.auth.logout")["removed"], true);
+    let second = Cli::new().home_at(home.path()).args(["auth", "logout"]).run_blocking();
+    assert_eq!(ok_data(&second, "client.auth.logout")["removed"], false);
 
     // With no token and no terminal, a person must act.
     let no_token = Cli::new()
@@ -523,9 +737,10 @@ fn auth_and_doctor_against_the_real_server(server: &Server) {
         .env("MOTHTRAP_PROJECT", &server.project_slug)
         .args(["doctor", "--verbose"])
         .run_blocking();
-    assert!(!shows_token(&doctor), "doctor must never show the token");
+    assert!(!server.shows_token(&doctor), "doctor must never show the token");
     let envelope = doctor.json();
     assert_eq!(envelope["command"], "client.doctor");
+    assert_eq!(doctor.code, Some(0), "{envelope}");
     let status_of = |name: &str| {
         envelope["data"]["checks"]
             .as_array()
@@ -536,21 +751,184 @@ fn auth_and_doctor_against_the_real_server(server: &Server) {
             .unwrap_or_default()
             .to_owned()
     };
-    assert_eq!(status_of("url"), "ok", "{envelope}");
-    assert_eq!(status_of("reachable"), "ok", "{envelope}");
-    assert_eq!(status_of("project"), "ok", "{envelope}");
-    assert_eq!(status_of("clock"), "ok", "{envelope}");
-    if has_me {
-        assert_eq!(doctor.code, Some(0), "{envelope}");
-        for name in ["token", "server_version", "abilities"] {
-            assert_eq!(status_of(name), "ok", "{name}: {envelope}");
-        }
-    } else {
-        assert_eq!(doctor.code, Some(33), "{envelope}");
-        assert_eq!(status_of("token"), "warn", "{envelope}");
-        assert_eq!(status_of("server_version"), "fail", "{envelope}");
-        assert_eq!(envelope["errors"][0]["code"], "server_too_old");
+    for name in [
+        "url",
+        "reachable",
+        "token",
+        "server_version",
+        "abilities",
+        "project",
+        "clock",
+    ] {
+        assert_eq!(status_of(name), "ok", "{name}: {envelope}");
     }
+}
+
+/// `mcp connect` of slice C11, with no `--write`. The printed URL is the MCP
+/// route of the real server, and the server takes the token there.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn mcp_connect_against_the_real_server() {
+    let server = Server::start();
+    let endpoint = format!("{}/mcp", server.url);
+
+    let run = server.cli().args(["mcp", "connect", "--client", "all"]).run_blocking();
+    assert!(!server.shows_token(&run), "mcp connect must never show the token");
+    let data = ok_data(&run, "client.mcp.connect");
+    assert_eq!(data["client"], "all");
+    assert_eq!(data["written"], json!([]), "no --write, so no file changes");
+    let lines: Vec<&str> = data["lines"]
+        .as_array()
+        .expect("lines")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    for client in ["claude mcp add", "codex mcp add", "\"mcpServers\""] {
+        assert!(lines.iter().any(|line| line.contains(client)), "{client}: {lines:?}");
+    }
+    assert!(
+        lines.iter().any(|line| line.contains(&endpoint)),
+        "{endpoint}: {lines:?}"
+    );
+    let json_client = ok_data(
+        &server.cli().args(["mcp", "connect", "--client", "json"]).run_blocking(),
+        "client.mcp.connect",
+    );
+    assert!(json_client["lines"].to_string().contains(&endpoint), "{json_client}");
+
+    // The MCP route answers initialize with the token, and 401 without it.
+    let initialize = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "mothtrap-cli-e2e", "version": "1"},
+        },
+    })
+    .to_string();
+    let accept = [("Accept", "application/json, text/event-stream")];
+    let (status, body) = server.post("/mcp", &server.token, &initialize, &accept);
+    assert!(status.starts_with("HTTP/1.1 200"), "{status}: {body}");
+    assert!(body.contains("\"serverInfo\""), "{body}");
+    let (status, _) = server.post("/mcp", "", &initialize, &accept);
+    assert!(status.starts_with("HTTP/1.1 401"), "{status}");
+}
+
+/// The skill commands of slice C9. They call no server. Each run uses one
+/// temp HOME and one temp project, so the test never touches the real home
+/// folder.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn skills_in_a_temp_home() {
+    let home = tempfile::tempdir().expect("a temp home");
+    let repo = tempfile::tempdir().expect("a temp project");
+    std::fs::create_dir(repo.path().join(".git")).expect("a .git folder");
+    let cli = || Cli::new().home_at(home.path()).cwd(repo.path());
+    let skill_file = |agent_dir: &str| repo.path().join(agent_dir).join("skills/mothtrap/SKILL.md");
+
+    // skills list and skills read: the embedded copy.
+    let listed = ok_data(&cli().args(["skills", "list"]).run_blocking(), "client.skills.list");
+    let names: Vec<&str> = listed["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|item| item["name"].as_str())
+        .collect();
+    assert_eq!(names, ["mothtrap", "mothtrap-release", "mothtrap-triage"]);
+    let read = ok_data(
+        &cli().args(["skills", "read", "mothtrap-triage"]).run_blocking(),
+        "client.skills.read",
+    );
+    assert!(
+        read["content"]
+            .as_str()
+            .is_some_and(|text| text.contains("name: mothtrap-triage")),
+        "{read}"
+    );
+    let reference = ok_data(
+        &cli()
+            .args(["skills", "read", "mothtrap-triage", "references/issues.md"])
+            .run_blocking(),
+        "client.skills.read",
+    );
+    assert_eq!(reference["file"], "references/issues.md");
+    let unknown = cli().args(["skills", "read", "no-such-skill"]).run_blocking();
+    assert_eq!(unknown.code, Some(21), "{unknown:?}");
+
+    // skills install: a dry run writes nothing, then a run writes each folder.
+    let dry = ok_data(
+        &cli()
+            .args(["skills", "install", "--agent", "all", "--dry-run"])
+            .run_blocking(),
+        "client.skills.install",
+    );
+    assert_eq!(dry["dry_run"], true);
+    assert!(
+        dry["written"].as_array().is_some_and(|items| !items.is_empty()),
+        "{dry}"
+    );
+    assert!(!skill_file(".claude").exists(), "a dry run writes nothing");
+    let installed = ok_data(
+        &cli().args(["skills", "install", "--agent", "all"]).run_blocking(),
+        "client.skills.install",
+    );
+    assert_eq!(installed["dry_run"], false);
+    for agent_dir in [".claude", ".agents", ".cursor"] {
+        assert!(skill_file(agent_dir).exists(), "{agent_dir}: {installed}");
+    }
+
+    // skills status: current, then modified after a person changes a file.
+    let status = ok_data(&cli().args(["skills", "status"]).run_blocking(), "client.skills.status");
+    assert_eq!(status["state"], "current", "{status}");
+    let changed = skill_file(".claude");
+    let text = std::fs::read_to_string(&changed).expect("the skill file");
+    // The change is before the marker line, so the marker stays intact.
+    let text = text.replacen("# Mothtrap CLI", "# Mothtrap CLI (notes of a person)", 1);
+    std::fs::write(&changed, text).expect("change the skill file");
+    let status = ok_data(&cli().args(["skills", "status"]).run_blocking(), "client.skills.status");
+    let state_of_changed = status["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["path"].as_str() == changed.to_str())
+        .map(|item| item["state"].clone());
+    assert_eq!(state_of_changed, Some(json!("modified")), "{status}");
+
+    // skills install keeps the changed file and exits 3. skills uninstall
+    // removes only the files that the CLI wrote.
+    let again = cli().args(["skills", "install", "--agent", "claude"]).run_blocking();
+    assert_eq!(again.code, Some(3), "{again:?}");
+    let envelope = again.json();
+    assert_eq!(envelope["errors"][0]["code"], "skill_file_changed", "{envelope}");
+    assert!(
+        envelope["data"]["skipped"]
+            .as_array()
+            .expect("skipped")
+            .iter()
+            .any(|item| item["path"].as_str() == changed.to_str() && item["reason"] == "modified"),
+        "{envelope}"
+    );
+    ok_data(
+        &cli().args(["skills", "uninstall", "--agent", "all"]).run_blocking(),
+        "client.skills.uninstall",
+    );
+    assert!(changed.exists(), "uninstall keeps a file that a person changed");
+    assert!(!skill_file(".agents").exists());
+    assert!(!skill_file(".cursor").exists());
+
+    // --global writes under the temp HOME.
+    let global = ok_data(
+        &cli()
+            .args(["skills", "install", "--global", "--agent", "claude"])
+            .run_blocking(),
+        "client.skills.install",
+    );
+    assert!(
+        home.path().join(".claude/skills/mothtrap/SKILL.md").exists(),
+        "{global}"
+    );
 }
 
 /// The function of the in-app frame of the test event.
@@ -601,37 +979,18 @@ fn error_batch() -> Value {
     })
 }
 
+/// `issues list` and `issues show` of slice C5.
 #[test]
 #[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
-fn issues_list_and_show_against_the_real_server() {
-    let server = Server::start();
+fn issues_read_against_the_real_server() {
+    let (server, Issue { id, short_id }) = Server::start_with_issue();
     let slug = server.project_slug.as_str();
-    server.send_batch(&error_batch());
 
-    // Wait until the worker makes the issue.
-    let started = Instant::now();
-    let list = loop {
-        let data = ok_data(
-            &server.cli().args(["issues", "list", "--project", slug]).run_blocking(),
-            "client.issues.list",
-        );
-        if data["items"].as_array().is_some_and(|items| !items.is_empty()) {
-            break data;
-        }
-        assert!(
-            started.elapsed() < INGEST_TIMEOUT,
-            "no issue after {} s",
-            INGEST_TIMEOUT.as_secs()
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "This test has no Tokio runtime. It waits on the test thread."
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    };
+    let list = ok_data(
+        &server.cli().args(["issues", "list", "--project", slug]).run_blocking(),
+        "client.issues.list",
+    );
     let issue = &list["items"][0];
-    let id = issue["id"].as_u64().expect("an issue id");
-    let short_id = issue["short_id"].as_str().expect("a short id").to_owned();
     assert_eq!(issue["project_id"], server.project_id);
     assert!(
         issue["title"]
@@ -719,14 +1078,14 @@ fn issues_list_and_show_against_the_real_server() {
     assert_eq!(envelope["ok"], false);
     assert_eq!(envelope["data"]["items"][0]["issue"]["id"], id);
     assert_eq!(envelope["errors"][0]["code"], "issue_not_found");
-
-    issue_writes_against_the_real_server(&server, id, &short_id);
-    events_and_releases_against_the_real_server(&server, id, &short_id);
-    sourcemaps_against_the_real_server(&server);
 }
 
-/// The write commands of slice C6 on the issue of the issues test.
-fn issue_writes_against_the_real_server(server: &Server, id: u64, short_id: &str) {
+/// The write commands of slice C6.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn issue_writes_against_the_real_server() {
+    let (server, Issue { id, short_id }) = Server::start_with_issue();
+    let short_id = short_id.as_str();
     let slug = server.project_slug.as_str();
     let count = |status: &str| {
         let data = ok_data(
@@ -843,8 +1202,7 @@ fn issue_writes_against_the_real_server(server: &Server, id: u64, short_id: &str
     let missing = server.cli().args(["issues", "comments", "999999"]).run_blocking();
     assert_eq!(missing.code, Some(21), "{missing:?}");
 
-    // assign: none works on each server. --to me needs GET /api/v1/me
-    // (server v0.7.0). An older server answers 404, and the CLI exits 33.
+    // assign: none, then me (the user of GET /api/v1/me).
     let data = ok_data(
         &server
             .cli()
@@ -853,23 +1211,22 @@ fn issue_writes_against_the_real_server(server: &Server, id: u64, short_id: &str
         "client.issues.assign",
     );
     assert_eq!(data["items"][0]["assignee"], Value::Null);
-    let me = server.cli().args(["api", "GET", "/me"]).run_blocking();
-    let assign_me = server
-        .cli()
-        .args(["issues", "assign", short_id, "--to", "me"])
-        .run_blocking();
-    if me.code == Some(21) {
-        assert_eq!(assign_me.code, Some(33), "{assign_me:?}");
-        assert_eq!(assign_me.json()["errors"][0]["code"], "server_too_old");
-    } else {
-        let user_id = ok_data(&me, "client.api")["data"]["user"]["id"].clone();
-        let data = ok_data(&assign_me, "client.issues.assign");
-        assert_eq!(data["items"][0]["assignee"]["id"], user_id, "{data}");
-    }
+    let me = ok_data(&server.cli().args(["api", "GET", "/me"]).run_blocking(), "client.api");
+    let data = ok_data(
+        &server
+            .cli()
+            .args(["issues", "assign", short_id, "--to", "me"])
+            .run_blocking(),
+        "client.issues.assign",
+    );
+    assert_eq!(data["items"][0]["assignee"]["id"], me["data"]["user"]["id"], "{data}");
 }
 
-/// The read commands of slice C7 on the issue of the issues test.
-fn events_and_releases_against_the_real_server(server: &Server, id: u64, short_id: &str) {
+/// The read commands of slice C7 on the issue of one event.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn events_and_releases_against_the_real_server() {
+    let (server, Issue { id, short_id }) = Server::start_with_issue();
     let slug = server.project_slug.as_str();
 
     // releases list: the event of the issue made the release.
@@ -896,7 +1253,7 @@ fn events_and_releases_against_the_real_server(server: &Server, id: u64, short_i
     let events = ok_data(
         &server
             .cli()
-            .args(["events", "list", short_id, "--limit", "1"])
+            .args(["events", "list", &short_id, "--limit", "1"])
             .run_blocking(),
         "client.events.list",
     );
@@ -934,8 +1291,12 @@ fn events_and_releases_against_the_real_server(server: &Server, id: u64, short_i
     assert_eq!(missing.json()["errors"][0]["code"], "event_not_found");
 }
 
-/// `sourcemaps upload` and `sourcemaps list` of slice C7.
-fn sourcemaps_against_the_real_server(server: &Server) {
+/// `sourcemaps upload` and `sourcemaps list` of slice C7. The upload makes
+/// the release, so the test needs no event.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn sourcemaps_against_the_real_server() {
+    let server = Server::start();
     let slug = server.project_slug.as_str();
     let build = tempfile::TempDir::new().expect("a temp dir");
     let assets = build.path().join("assets");
