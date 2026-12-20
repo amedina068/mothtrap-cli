@@ -7,7 +7,7 @@
 # - dist generates release.yml and writes no comments. For release.yml, the
 #   SHA must be in dist-workspace.toml, on a line with the version comment.
 #
-# A local action (`uses: ./path`) needs no SHA.
+# A local action or workflow (`uses: ./path` or `uses: $/path`) needs no SHA.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,7 +26,7 @@ for file in .github/workflows/*.yml .github/workflows/*.yaml; do
         # The value after `uses:`, with no quotes.
         value=$(printf '%s\n' "$text" | sed -E 's/^[[:space:]-]*uses:[[:space:]]*//; s/[[:space:]]*#.*$//; s/["'\'']//g')
         case "$value" in
-            ./*) continue ;;
+            ./* | \$/*) continue ;;
         esac
         checked=$((checked + 1))
         if ! printf '%s\n' "$value" | grep -Eq '^[^@[:space:]]+@[0-9a-f]{40}$'; then

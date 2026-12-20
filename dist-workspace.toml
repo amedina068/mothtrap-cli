@@ -18,6 +18,11 @@ installers = ["shell", "powershell", "homebrew"]
 tap = "amedina068/homebrew-tap"
 formula = "mothtrap"
 publish-jobs = []
+# After the GitHub release, release.yml calls .github/workflows/publish.yml.
+# That workflow publishes to crates.io and npm. Each publish job stays off
+# until the owner sets its repo variable. dist does not write publish.yml.
+# A post-announce job also runs for a pre-release tag.
+post-announce-jobs = ["./publish"]
 # The 5 targets of the plan. The Linux builds are static (musl). rustls uses
 # ring, so the build needs no aws-lc.
 targets = [
@@ -39,6 +44,11 @@ pr-run-mode = "plan"
 # Build only the released package, not the whole workspace.
 precise-builds = true
 install-updater = false
+
+# The permissions of the publish.yml call. The crates.io and npm jobs get an
+# OIDC token for trusted publishing. They need no registry token.
+[dist.github-custom-job-permissions]
+"publish" = { contents = "read", id-token = "write" }
 
 # The commits of the actions in release.yml. `dist generate` writes these
 # SHAs into release.yml. Each comment is the version of the commit.

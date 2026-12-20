@@ -6,6 +6,31 @@
 
 This project is in early development. No release exists yet. [docs/PLAN.md](docs/PLAN.md) is the plan for v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
 
+## Install
+
+The commands work after the first release. Each method installs the same binary, `mothtrap`.
+
+| Method | Command | Available |
+|---|---|---|
+| Shell (Linux, macOS) | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.sh \| sh` | From the first release |
+| PowerShell (Windows) | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.ps1 \| iex"` | From the first release |
+| Homebrew | `brew install amedina068/tap/mothtrap` | Later (stable releases only) |
+| cargo binstall | `cargo binstall mothtrap-cli` | When the crate is on crates.io |
+| cargo install | `cargo install mothtrap-cli --locked` | When the crate is on crates.io |
+| npm | `npm install --global mothtrap` | Later |
+
+- The shell and PowerShell installers put the binary in `~/.cargo/bin`. If `sha256sum` is on the computer, they check the SHA-256 of the archive.
+- `releases/latest` is the newest stable release. For a pre-release, download the installer from the page of that release.
+- `cargo binstall` downloads the archive of the GitHub release. It compiles nothing. `cargo install` compiles the crate and needs Rust 1.99 or later.
+- The npm package runs the native binary through a small Node launcher. The launcher adds the start time of Node to each call. Thus an agent or a CI job that calls `mothtrap` many times must use a native install.
+- The release archives are on the [releases page](https://github.com/amedina068/mothtrap-cli/releases), for Linux x64 and arm64 (static, musl), macOS x64 and arm64, and Windows x64.
+
+To check a downloaded archive, use its GitHub attestation:
+
+```sh
+gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedina068/mothtrap-cli
+```
+
 ## Commands that work now
 
 | Command | Purpose |
@@ -378,9 +403,13 @@ The JSON envelope is `{"ok", "command", "schema", "data", "errors"}`. Each error
 
 ## Server version
 
-| CLI version | Lowest server version |
+Each CLI version needs a Mothtrap server of a minimum version.
+
+| CLI version | Server version |
 |---|---|
-| 0.1.x (planned) | v0.7.0 |
+| 0.1.x | v0.7.0 or later |
+
+If the server is older, a command that needs a new route stops with exit code 33. The error gives the minimum server version. `mothtrap doctor` shows the version of the server.
 
 CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.6.0`. Some planned commands need routes that come in server v0.7.0.
 
