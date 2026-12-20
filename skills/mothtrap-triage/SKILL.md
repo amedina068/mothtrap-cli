@@ -3,7 +3,7 @@ name: mothtrap-triage
 description: Fixes production errors that Mothtrap reports. Lists the unresolved issues, shows the stack trace and the code locations, guides the fix and the tests in the repo, then resolves the issue in a release and comments with the fix. Use when the user asks to look at, triage, debug, fix, resolve or mute a Mothtrap issue, error, exception or stack trace, or gives a short id like MOTH-123.
 metadata:
   author: mothtrap
-  mothtrap-cli-version: 0.1.0
+  mothtrap-cli-version: 0.1.0-beta.1
 ---
 
 # Triage Mothtrap issues
@@ -145,4 +145,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap events show` | Show one event of the project by its id, with its issue, the stack trace and the code locations. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/events.md](references/events.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: 12920edaaedee8af7a2b6a06fcb02f2fe5627161c2802af585bbacd191fa5dad -->
+<!-- mothtrap-cli-version: 0.1.0-beta.1 sha256: a28516bf3050e985d956c3e5cc8200b0328247eb58fe5c3a7b1d36cf77ff44d3 -->
