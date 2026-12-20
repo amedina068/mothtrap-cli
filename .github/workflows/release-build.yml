@@ -111,7 +111,7 @@ jobs:
             echo "\`file\`: $(file -b "$bin")"
             echo
             echo "hyperfine: 200 runs after 20 warmup runs, with no shell. The plan estimated 5 to 9 MB. This job does not fail on the numbers."
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   pins:
     name: Action pins
