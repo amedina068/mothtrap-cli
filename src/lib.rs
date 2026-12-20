@@ -16,7 +16,7 @@ pub mod registry;
 use std::process::ExitCode;
 
 use crate::cli::{
-    Command, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand, SourcemapsCommand,
+    AuthCommand, Command, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand, SourcemapsCommand,
 };
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
@@ -36,6 +36,20 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
     };
 
     let (meta, result) = match command {
+        Command::Auth { command } => match command {
+            AuthCommand::Login(args) => (
+                &commands::auth::login::META,
+                block_on(commands::auth::login::run(args, &context)),
+            ),
+            AuthCommand::Status(args) => (
+                &commands::auth::status::META,
+                block_on(commands::auth::status::run(args, &context)),
+            ),
+            AuthCommand::Logout(args) => (
+                &commands::auth::logout::META,
+                commands::auth::logout::run(args, &context),
+            ),
+        },
         Command::Projects { command } => match command {
             ProjectsCommand::List(args) => (
                 &commands::projects::list::META,
@@ -106,6 +120,7 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
                 block_on(commands::sourcemaps::list::run(args, &context)),
             ),
         },
+        Command::Doctor(args) => (&commands::doctor::META, block_on(commands::doctor::run(args, &context))),
         Command::Api(args) => (
             &commands::api::META,
             block_on(commands::api::run(args, &context)).map(Reply::Data),

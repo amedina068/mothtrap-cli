@@ -40,6 +40,26 @@ impl Secret {
     pub fn expose(&self) -> &str {
         &self.0
     }
+
+    /// A masked hint of the value, for example `7|••••0001` for an API token.
+    /// It keeps the token id before `|`, which `GET /api/v1/me` also shows,
+    /// and the last 4 characters of a long secret. It never keeps more.
+    pub fn hint(&self) -> String {
+        const MASK: &str = "••••";
+        let value = self.0.trim();
+        let (prefix, secret) = match value.split_once('|') {
+            Some((id, rest)) if !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) => {
+                (format!("{id}|"), rest)
+            }
+            _ => (String::new(), value),
+        };
+        let characters: Vec<char> = secret.chars().collect();
+        if characters.len() < 16 {
+            return format!("{prefix}{MASK}");
+        }
+        let tail: String = characters[characters.len() - 4..].iter().collect();
+        format!("{prefix}{MASK}{tail}")
+    }
 }
 
 /// Clap makes a `Secret` from the `--token` value with this conversion.
@@ -62,6 +82,32 @@ pub enum Source {
     Env(&'static str),
     ProjectFile(PathBuf),
     UserFile(PathBuf),
+}
+
+impl Source {
+    /// The kind of the source: `flag`, `env`, `project_file` or `user_file`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Flag => "flag",
+            Self::Env(_) => "env",
+            Self::ProjectFile(_) => "project_file",
+            Self::UserFile(_) => "user_file",
+        }
+    }
+
+    /// The env variable or the file path of the source. A flag has none.
+    pub fn origin(&self) -> Option<String> {
+        match self {
+            Self::Flag => None,
+            Self::Env(name) => Some((*name).to_owned()),
+            Self::ProjectFile(path) | Self::UserFile(path) => Some(path.display().to_string()),
+        }
+    }
+
+    /// The source as JSON: `{kind, from}`.
+    pub fn to_json(&self) -> Value {
+        serde_json::json!({"kind": self.kind(), "from": self.origin()})
+    }
 }
 
 impl fmt::Display for Source {
@@ -643,6 +689,15 @@ mod tests {
         config.save(&new_dir.join("config.toml")).expect("save in a new folder");
         let dir_mode = fs::metadata(&new_dir).expect("metadata").permissions().mode() & 0o777;
         assert_eq!(dir_mode, 0o700, "{dir_mode:o}");
+    }
+
+    #[test]
+    fn the_hint_of_a_secret_keeps_the_token_id_and_the_last_4_characters() {
+        assert_eq!(Secret::new(TOKEN).hint(), "3|••••ests");
+        assert_eq!(Secret::new("12|short").hint(), "12|••••");
+        assert_eq!(Secret::new("abcdefghijklmnopqrstuvwxyz").hint(), "••••wxyz");
+        assert_eq!(Secret::new("a|bcdefghijklmnopqrstuvwxyz").hint(), "••••wxyz");
+        assert!(!Secret::new(TOKEN).hint().contains("fake"));
     }
 
     #[test]

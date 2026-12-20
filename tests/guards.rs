@@ -136,3 +136,23 @@ fn the_client_runs_when_the_marker_is_missing() {
 
     assert_eq!(run.code, Some(0), "{run:?}");
 }
+
+#[test]
+fn the_guard_does_not_catch_the_client_doctor_command() {
+    let run = Cli::new().args(["doctor"]).run_blocking();
+
+    let envelope = run.json();
+    assert_eq!(envelope["command"], "client.doctor", "{run:?}");
+    assert_ne!(envelope["errors"][0]["code"], "server_command", "{run:?}");
+    assert_eq!(run.code, Some(10), "no URL: {run:?}");
+}
+
+#[test]
+fn doctor_fix_is_a_server_command() {
+    let run = Cli::new().args(["doctor", "--fix"]).run_blocking();
+
+    assert_eq!(run.code, Some(2), "{run:?}");
+    let error = &run.json()["errors"][0];
+    assert_eq!(error["code"], "server_command");
+    assert_eq!(error["next"], "docker exec mothtrap mothtrap doctor --fix");
+}

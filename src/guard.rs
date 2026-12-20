@@ -34,18 +34,10 @@ pub const CONTAINER_ENV: &str = "MOTHTRAP_CONTAINER";
 pub const DEFAULT_CONTAINER: &str = "mothtrap";
 
 /// The server commands with no colon. A name with a colon, for example
-/// `token:create`, is always a server command. A client command with the
-/// same name wins, because clap parses it first.
-const SERVER_COMMANDS: &[&str] = &[
-    "demo",
-    "doctor",
-    "install",
-    "migrate",
-    "openapi",
-    "serve",
-    "setup-url",
-    "status",
-];
+/// `token:create`, is always a server command. The server `doctor` is not in
+/// this list, because the client has its own `doctor`. Only
+/// `doctor --fix` goes to the server (see [`from_clap`]).
+const SERVER_COMMANDS: &[&str] = &["demo", "install", "migrate", "openapi", "serve", "setup-url", "status"];
 
 /// The marker path to check.
 fn image_marker() -> PathBuf {
@@ -220,6 +212,10 @@ pub fn from_clap(error: &clap::Error, invocation: &Invocation, root: &clap::Comm
             unknown_command(&name, &context_strings(error, ContextKind::SuggestedSubcommand), &path)
         }
         ErrorKind::UnknownArgument => {
+            let flag = context_strings(error, ContextKind::InvalidArg);
+            if path == ["doctor"] && flag.first().is_some_and(|flag| flag == "--fix") {
+                return server_command("doctor", &invocation.after("doctor"), container);
+            }
             let suggestions = context_strings(error, ContextKind::SuggestedArg);
             let message = match suggestions.first() {
                 Some(suggestion) => format!("{clap_message}. The closest flag is {suggestion}."),
@@ -324,6 +320,7 @@ mod tests {
         assert!(is_server_command("migrate:status"));
         assert!(is_server_command("setup-url"));
         assert!(!is_server_command("issues"));
+        assert!(!is_server_command("doctor"), "the client has its own doctor");
     }
 
     #[test]

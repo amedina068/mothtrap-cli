@@ -10,6 +10,10 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 
 | Command | Purpose |
 |---|---|
+| `mothtrap auth login --url <URL> --with-token` | Check an API token with the server, then store the URL and the token in the user config file with mode 600. `--with-token` reads the token from the standard input. |
+| `mothtrap auth status` | Show the URL, the project, the masked token, the source of each setting and the user of the token. |
+| `mothtrap auth logout` | Remove the stored token of the URL. A second run changes nothing. |
+| `mothtrap doctor` | Check the config file, the URL, the server, the token, the abilities, the project and the clock. |
 | `mothtrap projects list` | List the projects that the token can see. The default is one page. Add `--all` to get all the pages, `--limit N` to set the page size (1 to 100), or `--cursor C` to start at the `next_cursor` of an earlier page. |
 | `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
 | `mothtrap issues list` | List the issues of the project. Filter with `--status`, `--level`, `--env`, `--release`, `--tag KEY:VALUE` and `--query`, and set the order with `--sort`. Pages work as in `projects list`: `--all`, `--limit N` and `--cursor C`. |
@@ -33,6 +37,9 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 Examples:
 
 ```sh
+echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
+mothtrap auth status
+mothtrap doctor
 export MOTHTRAP_URL=https://errors.example.com
 export MOTHTRAP_TOKEN=...   # an API token of the instance
 mothtrap projects list --all --fields id,slug,name
@@ -49,6 +56,63 @@ mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
 mothtrap commands --json
 mothtrap completion zsh > "${fpath[1]}/_mothtrap"
 ```
+
+### Log in
+
+Create an API token on the dashboard page **API tokens** (`<url>/settings/tokens`). Server v0.7.0 and later versions have this page. Then give the token to `auth login`:
+
+```sh
+echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
+```
+
+`mothtrap auth login --with-token` reads the token from the standard input and stores it. The CLI does these steps:
+
+1. It reads the token and removes the spaces and the line breaks around it.
+2. It sends `GET /api/v1/me` with the token.
+3. If the server accepts the token, the CLI writes the URL and the token to the user config file with mode 600. Then it shows the user, the organizations, the abilities, the expiry and the server version.
+
+Other results:
+
+- If the server rejects the token, the CLI stops with exit code 11 and stores nothing. `next` is the URL of the token page.
+- A server older than v0.7.0 has no `GET /api/v1/me`. The CLI stops with exit code 33 and stores nothing. On such a server, use `MOTHTRAP_URL` and `MOTHTRAP_TOKEN`.
+- A token with only the `instance_admin` ability cannot use the REST API. The CLI stops with exit code 12.
+- If stdin is a terminal and you give no `--with-token`, the CLI shows the URL of the token page. Then it asks for the token. The terminal does not show what you type.
+- With no token and no terminal, or with `--no-input`, the CLI stops with exit code 15. `next` is the URL of the token page. An agent shows this URL to the user.
+- `auth login` does not take `--token`, because other users can see a flag in the process list.
+
+The user config file holds one URL and one token. A login to another URL replaces both.
+
+`data` of `auth login` is `{url, config_file, user, organizations, token, server}`. `token` has `id`, `name`, `abilities`, `expires_at` and `last_used_at`. It never has the token value.
+
+`auth status` shows the settings that the next command uses, and the answer of `GET /api/v1/me`. `data` is `{url, project, source, user, organizations, token, server}`:
+
+- `source` has one item for `url`, `token` and `project`: `{kind, from}`. `kind` is `flag`, `env`, `project_file` or `user_file`. `from` is the env variable or the file path.
+- `token.hint` is a masked hint, for example `7|••••0001`. The CLI never shows the token.
+- If the server check fails, `data` keeps the local settings, and `errors` gives the cause. No token exits 10, and a rejected token exits 11.
+
+`auth logout` removes the stored token of the active URL. The URL stays in the file. `data` is `{url, removed}`. A second run gives `removed: false` and exit code 0. If `MOTHTRAP_TOKEN` is set, the CLI writes a warning, because it continues to use that token.
+
+### Doctor
+
+`mothtrap doctor` checks the setup of the CLI on this computer. It is not the `doctor` of the server. `mothtrap doctor --fix` is a server command, so the CLI gives its `docker exec` line.
+
+Each check has a `status`: `ok`, `warn`, `fail` or `skip`. A warning or a failure has a `fix`.
+
+| Check | What it checks |
+|---|---|
+| `config_file` | The user config file is valid TOML, and only its owner can read it (mode 600). A file with a token that other users can read fails. |
+| `url` | The URL exists and is valid. An `http` URL to another computer gives a warning. |
+| `reachable` | `GET /healthz` answers 200. A `5xx` fails. If the server does not answer, the check fails and the server checks skip. |
+| `token` | The token exists, and `GET /api/v1/me` accepts it. On an older server, the CLI checks the token with `GET /api/v1/projects?per_page=1` and gives a warning. |
+| `server_version` | The `Mothtrap-Version` header is v0.7.0 or later. No header fails. |
+| `token_expiry` | The token does not expire in the next 7 days. |
+| `abilities` | The token has the ability of each command. A missing ability gives a warning with the commands that cannot run. |
+| `project` | The default project is set, and the token can see it. No default project gives a warning. |
+| `clock` | The clock of this computer and the `Date` header of the server differ by 120 seconds or less. |
+| `git` | The current folder is in a git repository. If it is not, the check skips. |
+| `skills` | The agent skills are installed. This version always reports "not installed", because `skills install` comes in a later version. |
+
+A warning keeps exit code 0. The first failure sets the exit code: 10 to 13 for the token, 30 to 33 for the server, and 1 for the other checks. `data` is `{url, checks, summary}`. Each check is `{name, status, ok, message, fix}`. `ok` is false only for a failure.
 
 ### Project ids and slugs
 
@@ -211,11 +275,9 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 
 | Group | Commands | Purpose |
 |---|---|---|
-| `auth` | `login`, `status`, `logout` | Store, show and remove the API token of an instance. |
 | `deploys` | `new` | Record a deploy from CI. |
 | `skills` | `list`, `read`, `install`, `status`, `uninstall` | Show the embedded agent skills, or write them to agent folders. |
 | `mcp` | `connect` | Print or write the MCP config for Claude Code, Codex and Cursor. |
-| `doctor` | | Check the URL, the token, the server version and the project. |
 | `api` | | Call any `/api/v1` route with the stored token. |
 | `commands` | | Describe each command as JSON. |
 | `completion` | | Print the shell completions. |

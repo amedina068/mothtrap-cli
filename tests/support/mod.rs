@@ -12,6 +12,11 @@ use tempfile::TempDir;
 /// A token value for the tests. It is not a real token.
 pub const TOKEN: &str = "7|test-token-not-real-0001";
 
+/// The path of the user config file under a home folder.
+pub fn config_file(home: &Path) -> PathBuf {
+    home.join(".config").join("mothtrap").join("config.toml")
+}
+
 /// The variables that change the behavior of the binary. Each run removes them,
 /// so the environment of the developer or of CI has no effect.
 const CLEARED: &[&str] = &[
@@ -42,6 +47,8 @@ pub struct Cli {
     env: Vec<(String, String)>,
     stdin: Option<String>,
     home: TempDir,
+    /// A home folder that two or more runs share. It replaces `home`.
+    shared_home: Option<PathBuf>,
     cwd: Option<PathBuf>,
 }
 
@@ -72,6 +79,7 @@ impl Cli {
             env: Vec::new(),
             stdin: None,
             home: TempDir::new().expect("a temp dir"),
+            shared_home: None,
             cwd: None,
         }
     }
@@ -105,10 +113,17 @@ impl Cli {
         self
     }
 
-    /// The temp home folder of this run. The user config file is in
+    /// Uses `dir` as the home folder, so two or more runs share the user
+    /// config file.
+    pub fn home_at(mut self, dir: &Path) -> Self {
+        self.shared_home = Some(dir.to_path_buf());
+        self
+    }
+
+    /// The home folder of this run. The user config file is in
     /// `<home>/.config/mothtrap/config.toml`.
     pub fn home(&self) -> &Path {
-        self.home.path()
+        self.shared_home.as_deref().unwrap_or_else(|| self.home.path())
     }
 
     /// Runs the binary on a blocking thread, so the fake server keeps serving.
@@ -124,15 +139,16 @@ impl Cli {
         for key in CLEARED {
             command.env_remove(key);
         }
-        let config_home = self.home.path().join(".config");
+        let home = self.home().to_path_buf();
+        let config_home = home.join(".config");
         command
-            .env("HOME", self.home.path())
+            .env("HOME", &home)
             .env("XDG_CONFIG_HOME", &config_home)
             .env("APPDATA", &config_home);
         for (key, value) in &self.env {
             command.env(key, value);
         }
-        command.current_dir(self.cwd.as_deref().unwrap_or_else(|| self.home.path()));
+        command.current_dir(self.cwd.as_deref().unwrap_or(&home));
         command
             .stdin(if self.stdin.is_some() {
                 Stdio::piped()

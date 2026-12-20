@@ -13,7 +13,7 @@ use clap::{Arg, ArgAction, CommandFactory};
 use serde_json::{Value, json};
 
 use crate::cli::Cli;
-use crate::commands::{api, completion, describe, events, issues, projects, releases, sourcemaps};
+use crate::commands::{api, auth, completion, describe, doctor, events, issues, projects, releases, sourcemaps};
 use crate::error::Kind;
 
 /// The facts of one command that clap does not have.
@@ -53,6 +53,9 @@ impl Meta {
 
 /// Each command, in the order of `mothtrap commands`.
 pub const REGISTRY: &[&Meta] = &[
+    &auth::login::META,
+    &auth::status::META,
+    &auth::logout::META,
     &projects::list::META,
     &projects::show::META,
     &issues::list::META,
@@ -68,6 +71,7 @@ pub const REGISTRY: &[&Meta] = &[
     &releases::list::META,
     &sourcemaps::upload::META,
     &sourcemaps::list::META,
+    &doctor::META,
     &api::META,
     &describe::META,
     &completion::META,
