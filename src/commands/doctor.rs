@@ -607,14 +607,11 @@ async fn project_check(settings: &Settings, client: Option<&Client>) -> Check {
     };
     let wanted = project.value.trim();
     let result = async {
-        let id = projects::resolve_id(client, wanted).await?;
+        let found = projects::resolve(client, wanted).await?;
         let answer = client
-            .send(Method::GET, &format!("/projects/{id}"), None)
+            .send(Method::GET, &found.path(""), None)
             .await
-            .map_err(|error| match error.kind() {
-                Kind::NotFound => projects::id_not_found(id),
-                _ => error,
-            })?
+            .map_err(|error| found.map_error(error))?
             .json();
         Ok::<_, Error>(answer)
     }

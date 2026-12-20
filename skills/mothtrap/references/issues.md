@@ -7,11 +7,11 @@ The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command 
 List the issues of the project, with the filters of the dashboard.
 
 - Usage: `mothtrap issues list [OPTIONS]`
-- API route: GET /api/v1/projects/{project}/issues. A project slug first reads GET /api/v1/projects to find the id.
+- API route: GET /api/v1/projects/{project}/issues. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.
 - Token ability: `issues:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `20`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{items[{id, short_id, project_id, title, culprit, level, platform, status, is_regression, regressed_at, resolved_at, resolved_in_release, resolved_in_next_release, muted_until, first_seen, first_release, last_release, assignee{id, name}, last_seen, times_seen, users_seen}], next_cursor}`
 
 Flags:
@@ -43,7 +43,7 @@ mothtrap issues list --all --env production --release shop@2.4.0 --tag browser:C
 Show one or more issues by id or short id, with the latest event, the stack trace and the code locations.
 
 - Usage: `mothtrap issues show [OPTIONS] <ID|SHORT-ID>...`
-- API route: GET /api/v1/issues/{issue}. The CLI strips the prefix of a short id and builds code_locations from the in-app frames.
+- API route: GET /api/v1/issues/{issue}. A server older than v0.8.0 gets the number of a short id. The CLI builds code_locations from the in-app frames.
 - Token ability: `issues:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
@@ -75,7 +75,7 @@ mothtrap issues show MOTH-123 --event 0f3c2a4e-8d1b-4c3a-9e5f-1a2b3c4d5e6f
 Resolve one or more issues now, in a release, or in the next release.
 
 - Usage: `mothtrap issues resolve [OPTIONS] <ID|SHORT-ID>...`
-- API route: PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. The CLI strips the prefix of a short id.
+- API route: PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. A server older than v0.8.0 gets the number of a short id.
 - Token ability: `issues:write`
 - Changes data: yes
 - Can stop so that a person acts (exit 15): no
@@ -108,7 +108,7 @@ mothtrap issues resolve 41 --next-release
 Set one or more resolved or muted issues back to unresolved.
 
 - Usage: `mothtrap issues unresolve [OPTIONS] <ID|SHORT-ID>...`
-- API route: PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. The CLI strips the prefix of a short id.
+- API route: PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. A server older than v0.8.0 gets the number of a short id.
 - Token ability: `issues:write`
 - Changes data: yes
 - Can stop so that a person acts (exit 15): no
@@ -165,8 +165,8 @@ mothtrap issues mute 41 --until 2026-12-31T09:00:00Z
 
 Set or remove the assignee of one or more issues.
 
-- Usage: `mothtrap issues assign [OPTIONS] --to <USER_ID|me|none> <ID|SHORT-ID>...`
-- API route: PATCH /api/v1/issues/{issue} with {assignee_id}, one request for each id. --to me first reads GET /api/v1/me (server v0.7.0).
+- Usage: `mothtrap issues assign [OPTIONS] --to <USER_ID|EMAIL|me|none> <ID|SHORT-ID>...`
+- API route: PATCH /api/v1/issues/{issue} with {assignee_id} or {assignee_email}, one request for each id. --to me first reads GET /api/v1/me (server v0.7.0). An email needs server v0.8.0.
 - Token ability: `issues:write`
 - Changes data: yes
 - Can stop so that a person acts (exit 15): no
@@ -183,13 +183,14 @@ Flags:
 
 | Flag | Value | Default | Help |
 |---|---|---|---|
-| `--to USER_ID\|me\|none` | text | none | The new assignee: a user id, me (the user of the token, server v0.7.0 or later), or none to remove the assignee. |
+| `--to USER_ID\|EMAIL\|me\|none` | text | none | The new assignee: a user id, the email of a member (server v0.8.0 or later), me (the user of the token, server v0.7.0 or later), or none to remove the assignee. |
 
 Examples:
 
 ```sh
 mothtrap issues assign MOTH-123 --to 4
 mothtrap issues assign MOTH-123 MOTH-124 --to me
+mothtrap issues assign MOTH-123 --to ana@example.com
 mothtrap issues assign 41 --to none
 ```
 
@@ -255,7 +256,7 @@ mothtrap issues comments 41 --fields id,body,created_at
 List the stored events of an issue, newest first.
 
 - Usage: `mothtrap events list [OPTIONS] <ISSUE_ID>`
-- API route: GET /api/v1/issues/{issue}/events. The CLI strips the prefix of a short id.
+- API route: GET /api/v1/issues/{issue}/events. A server older than v0.8.0 gets the number of a short id.
 - Token ability: `issues:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
@@ -293,7 +294,7 @@ Show one event of the project by its id, with its issue, the stack trace and the
 - Token ability: `issues:read`
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
-- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `21`, `22`, `30`, `31`, `32`, `40`
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
 - JSON `data`: `{issue{id, short_id, project_id, title, culprit, level, platform, status, is_regression, regressed_at, resolved_at, resolved_in_release, resolved_in_next_release, muted_until, first_seen, first_release, last_release, assignee{id, name}, last_seen, times_seen, users_seen}, code_locations[{filename, abs_path, lineno, colno, function, module, pre_context[], context_line, post_context[], source_url}], notice, untrusted_event_data{event, navigation, exceptions[{type, value, module, mechanism, frames[], raw_frames}], breadcrumbs[], tags[], user, request, contexts, laravel, tickets[], suspect_commits}}`
 
 Arguments:
@@ -308,4 +309,4 @@ Examples:
 mothtrap events show 0f3c2a4e-8d1b-4c3a-9e5f-1a2b3c4d5e6f
 mothtrap events show 0f3c2a4e8d1b4c3a9e5f1a2b3c4d5e6f --project shop --fields id,title,code_locations
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: 92b0e5e89db39946cc5d2f550b63cb2ce1b0489fc5c4b1fcadd0f5b14ddc14fd -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: fc06d7a689bf0610d89afa20e7c8b62de925a7022eb51dcb83fe7a4b5edc862f -->

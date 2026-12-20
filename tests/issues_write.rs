@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{bearer_token, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-use support::{Cli, TOKEN};
+use support::{Cli, TOKEN, mount_me, request_paths};
 
 /// One issue in the shape of `issue_detail::issue_fields` of the server. The
 /// `PATCH /issues/{issue}` answer has these fields under `data`.
@@ -341,12 +341,13 @@ async fn many_ids_run_one_by_one_and_a_partial_failure_keeps_each_result() {
     assert_eq!(
         paths,
         [
+            "/api/v1/me",
             "/api/v1/issues/12",
             "/api/v1/issues/98",
             "/api/v1/issues/13",
             "/api/v1/issues/14"
         ],
-        "one request for each id, in order"
+        "one version check for the short id, then one request for each id, in order"
     );
 }
 
@@ -527,30 +528,162 @@ async fn assign_to_me_on_a_server_with_no_me_route_exits_33() {
 }
 
 #[tokio::test]
-async fn assign_by_email_or_by_a_name_exits_2() {
+async fn assign_by_a_name_exits_2() {
     let server = MockServer::start().await;
 
-    let email = Cli::new()
-        .server(&server.uri())
-        .args(["issues", "assign", "12", "--to", "ana@example.com"])
-        .run()
-        .await;
     let name = Cli::new()
         .server(&server.uri())
         .args(["issues", "assign", "12", "--to", "ana"])
         .run()
         .await;
 
-    assert_eq!(email.code, Some(2), "{email:?}");
-    let error = &email.json()["errors"][0];
-    assert_eq!(error["code"], "assign_by_email_not_supported");
-    assert!(
-        error["fix"].as_str().is_some_and(|fix| fix.contains("--to <USER_ID>")),
-        "{error}"
-    );
     assert_eq!(name.code, Some(2), "{name:?}");
     assert_eq!(name.json()["errors"][0]["code"], "invalid_assignee");
     assert!(requests(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn assign_by_email_on_a_v0_8_server_sends_assignee_email() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_patch(&server, 12, &json!({"assignee": {"id": 4, "name": "Ana"}})).await;
+    Mock::given(method("PATCH"))
+        .and(path("/api/v1/issues/MOTH-13"))
+        .and(bearer_token(TOKEN))
+        .respond_with(ok(
+            &json!({"data": issue(13, &json!({"assignee": {"id": 4, "name": "Ana"}}))}),
+        ))
+        .mount(&server)
+        .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "assign", "12", "MOTH-13", "--to", "Ana@Example.com"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert_eq!(
+        run.json()["data"]["items"][1],
+        json!({"id": 13, "short_id": "MOTH-13", "ok": true, "assignee": {"id": 4, "name": "Ana"}})
+    );
+    let sent = requests(&server).await;
+    assert_eq!(
+        bodies(&sent, "PATCH", "/api/v1/issues/12"),
+        [json!({"assignee_email": "Ana@Example.com"})]
+    );
+    assert_eq!(
+        bodies(&sent, "PATCH", "/api/v1/issues/MOTH-13"),
+        [json!({"assignee_email": "Ana@Example.com"})]
+    );
+    let me_calls = request_paths(&server)
+        .await
+        .iter()
+        .filter(|path| *path == "/api/v1/me")
+        .count();
+    assert_eq!(me_calls, 1, "one version check for the batch");
+}
+
+#[tokio::test]
+async fn assign_to_a_non_member_email_exits_20_with_the_field() {
+    let server = MockServer::start().await;
+    mount_me(&server, "0.8.0", &[]).await;
+    mount_patch_status(
+        &server,
+        12,
+        422,
+        &json!({
+            "message": "The assignee must be a member of the organization of the project.",
+            "errors": {"assignee_email": ["The assignee must be a member of the organization of the project."]},
+        }),
+    )
+    .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["issues", "assign", "12", "--to", "far@example.com"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(20), "{run:?}");
+    let envelope = run.json();
+    assert_eq!(
+        envelope["data"]["items"][0],
+        json!({"id": 12, "ok": false, "error": "validation_failed"})
+    );
+    let error = &envelope["errors"][0];
+    assert_eq!(error["code"], "validation_failed");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("assignee_email (--to)") && text.contains("must be a member")),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn assign_by_email_on_an_older_server_exits_33_with_the_minimum_version() {
+    for version in [Some("0.7.0"), Some("0.7.9-beta.1"), None] {
+        let server = MockServer::start().await;
+        match version {
+            Some(version) => mount_me(&server, version, &[]).await,
+            None => {
+                Mock::given(method("GET"))
+                    .and(path("/api/v1/me"))
+                    .respond_with(ResponseTemplate::new(404))
+                    .mount(&server)
+                    .await;
+            }
+        }
+
+        let run = Cli::new()
+            .server(&server.uri())
+            .args(["issues", "assign", "12", "--to", "ana@example.com"])
+            .run()
+            .await;
+
+        assert_eq!(run.code, Some(33), "{version:?}: {run:?}");
+        let error = &run.json()["errors"][0];
+        assert_eq!(error["code"], "server_too_old", "{version:?}");
+        assert!(
+            error["message"].as_str().is_some_and(|text| text.contains("v0.8.0")),
+            "{error}"
+        );
+        assert!(
+            error["fix"]
+                .as_str()
+                .is_some_and(|text| text.contains("--to <USER_ID>")),
+            "{error}"
+        );
+        assert!(
+            bodies(&requests(&server).await, "PATCH", "/api/v1/issues/12").is_empty(),
+            "{version:?}: no change"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_write_on_a_v0_8_server_sends_the_short_id_and_an_older_server_gets_the_number() {
+    for (version, wanted) in [("0.8.0", "/api/v1/issues/MOTH-12"), ("0.7.0", "/api/v1/issues/12")] {
+        let server = MockServer::start().await;
+        mount_me(&server, version, &[]).await;
+        for segment in ["MOTH-12", "12"] {
+            Mock::given(method("PATCH"))
+                .and(path(format!("/api/v1/issues/{segment}")))
+                .respond_with(ok(&json!({"data": issue(12, &json!({"status": "resolved"}))})))
+                .mount(&server)
+                .await;
+        }
+
+        let run = Cli::new()
+            .server(&server.uri())
+            .args(["issues", "resolve", "MOTH-12"])
+            .run()
+            .await;
+
+        assert_eq!(run.code, Some(0), "{version}: {run:?}");
+        assert_eq!(request_paths(&server).await, ["/api/v1/me", wanted], "{version}");
+    }
 }
 
 // ---- comment, comments ----

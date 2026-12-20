@@ -18,8 +18,9 @@ use serde_json::{Map, Value, json};
 
 use super::local::{self, DEFAULT_URL_PREFIX, Group, Limits, MapFile, SERVER_REQUEST_MIB, human_size};
 use crate::client::Client;
+use crate::commands::projects::{self, Project};
 use crate::commands::releases::WRITE_ABILITY;
-use crate::commands::{Context, Reply, projects};
+use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
 use crate::output::Messages;
 use crate::registry::Meta;
@@ -54,6 +55,7 @@ pub const META: Meta = Meta {
         Kind::Server,
         Kind::Network,
         Kind::RateLimited,
+        Kind::ServerTooOld,
         Kind::LocalFile,
     ],
     writes: true,
@@ -136,9 +138,8 @@ pub async fn run(args: &UploadArgs, context: &Context) -> Result<Reply, Error> {
         let settings = context.settings()?;
         let client = context.client_with(&settings)?;
         let wanted = projects::wanted(None, &settings)?;
-        let project_id = projects::resolve_id(&client, &wanted).await?;
-        let path = format!("/projects/{project_id}/source-maps");
-        send_groups(&client, &path, args, &scan.files, &groups, messages, &mut report).await;
+        let project = projects::resolve(&client, &wanted).await?;
+        send_groups(&client, &project, args, &scan.files, &groups, messages, &mut report).await;
     }
 
     let data = data(args, &scan.files, &groups, &report);
@@ -157,13 +158,14 @@ pub async fn run(args: &UploadArgs, context: &Context) -> Result<Reply, Error> {
 /// Sends each group in order and records the result in `report`.
 async fn send_groups(
     client: &Client,
-    path: &str,
+    project: &Project,
     args: &UploadArgs,
     files: &[MapFile],
     groups: &[Group],
     messages: Messages,
     report: &mut Report,
 ) {
+    let path = project.path("/source-maps");
     let mut stopped = false;
     for (index, group) in groups.iter().enumerate() {
         let number = index + 1;
@@ -178,7 +180,7 @@ async fn send_groups(
             human_size(group.bytes)
         ));
         let result = client
-            .send_form(path, async || form(&args.release, group, files).await)
+            .send_form(&path, async || form(&args.release, group, files).await)
             .await
             .and_then(|response| match response.status {
                 201 => Ok(response.json()),
@@ -200,7 +202,7 @@ async fn send_groups(
             Err(error) => {
                 let error = match error.code() {
                     "request_too_large" => too_large(group),
-                    _ => error,
+                    _ => project.map_error(error),
                 };
                 stopped = error.kind() != Kind::Validation;
                 report.groups[index] = (Status::Failed, Some(error.code()));

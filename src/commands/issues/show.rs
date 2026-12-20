@@ -1,8 +1,10 @@
 //! `mothtrap issues show <ID>...`: one or more issues, each with its latest
 //! event, the stack trace and the code locations.
 //!
-//! - An id is a number or a short id, for example `MOTH-123`. The CLI strips
-//!   the prefix, because server v0.6.0 takes only the number.
+//! - An id is a number or a short id, for example `MOTH-123`. Server v0.8.0
+//!   and later get the short id and check the prefix. An older server gets
+//!   the number, and the CLI warns when the prefix is not the prefix of the
+//!   server.
 //! - `code_locations` are the in-app frames of the exception that the app
 //!   raised last, the newest call first, as the MCP tool `get-issue` gives
 //!   them. Server slice S7 adds them to the REST answer.
@@ -15,7 +17,7 @@ use clap::Args;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 
-use super::{ABILITY, invalid_id, issue_not_found, one_line, parse_issue_id, short_id_prefix};
+use super::{ABILITY, IssueRef, issue_not_found, one_line, parse_ids, short_id_prefix, use_short_ids};
 use crate::client::{Client, with_query};
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
@@ -31,7 +33,7 @@ pub const META: Meta = Meta {
         "mothtrap issues show MOTH-123 --event 0f3c2a4e-8d1b-4c3a-9e5f-1a2b3c4d5e6f",
     ],
     endpoint: Some(
-        "GET /api/v1/issues/{issue}. The CLI strips the prefix of a short id and builds code_locations from the in-app frames.",
+        "GET /api/v1/issues/{issue}. A server older than v0.8.0 gets the number of a short id. The CLI builds code_locations from the in-app frames.",
     ),
     ability: Some(ABILITY),
     data: concat!(
@@ -97,11 +99,7 @@ const LOCATION_KEYS: [&str; 10] = [
 /// Runs the command. The data is `{items}`. When an id fails, the reply is
 /// a partial failure with the items that worked.
 pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
-    let mut wanted = Vec::with_capacity(args.ids.len());
-    for input in &args.ids {
-        let id = parse_issue_id(input).ok_or_else(|| invalid_id(input))?;
-        wanted.push((input.trim(), id));
-    }
+    let mut wanted = parse_ids(&args.ids)?;
     let event = args.event.as_deref().map(str::trim);
     if event.is_some() && wanted.len() > 1 {
         return Err(Error::usage(
@@ -111,12 +109,13 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
         ));
     }
     let client = context.client()?;
+    use_short_ids(&client, &mut wanted).await?;
     let messages = context.output.messages();
 
     let mut items = Vec::new();
     let mut errors = Vec::new();
-    for (input, id) in wanted {
-        match fetch(&client, input, id, event, messages).await {
+    for issue in &wanted {
+        match fetch(&client, issue, event, messages).await {
             Ok(item) => items.push(item),
             Err(error) if error.kind() == Kind::NotFound => errors.push(error),
             Err(error) => {
@@ -139,8 +138,10 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
 }
 
 /// Gets one issue and makes its item.
-async fn fetch(client: &Client, input: &str, id: u64, event: Option<&str>, messages: Messages) -> Result<Value, Error> {
-    let path = format!("/issues/{id}");
+async fn fetch(client: &Client, issue: &IssueRef, event: Option<&str>, messages: Messages) -> Result<Value, Error> {
+    let input = issue.input.as_str();
+    let path = issue.path("");
+    let shown_path = path.clone();
     let path = match event {
         Some(event) => with_query(&path, &[("event", event)]),
         None => path,
@@ -156,16 +157,18 @@ async fn fetch(client: &Client, input: &str, id: u64, event: Option<&str>, messa
     let Some(Value::Object(detail)) = body.get("data") else {
         return Err(Error::new(
             Kind::Unexpected,
-            format!("The answer of /issues/{id} has no issue in \"data\"."),
+            format!("The answer of {shown_path} has no issue in \"data\"."),
             "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
         ));
     };
     let item = item(detail.clone());
-    if let (Some(prefix), Some(short_id)) = (short_id_prefix(input), item["issue"]["short_id"].as_str())
+    if !issue.server_checks_prefix
+        && let (Some(prefix), Some(short_id)) = (short_id_prefix(input), item["issue"]["short_id"].as_str())
         && short_id_prefix(short_id).is_some_and(|server| !server.eq_ignore_ascii_case(prefix))
     {
         messages.warn(&format!(
-            "The prefix of {input} is not the prefix of this server. The CLI shows issue {id}, {}.",
+            "The prefix of {input} is not the prefix of this server. The CLI shows issue {}, {}.",
+            issue.id,
             one_line(short_id)
         ));
     }

@@ -19,7 +19,7 @@ pub const META: Meta = Meta {
         "mothtrap issues unresolve 41 42 MOTH-43",
     ],
     endpoint: Some(
-        "PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. The CLI strips the prefix of a short id.",
+        "PATCH /api/v1/issues/{issue} with {status: unresolved}, one request for each id. A server older than v0.8.0 gets the number of a short id.",
     ),
     ability: Some(WRITE_ABILITY),
     data: "{items[{id, short_id, ok, status} | {id, ok, error}]}",
@@ -44,8 +44,9 @@ pub async fn run(args: &UnresolveArgs, context: &Context) -> Result<Reply, Error
         body: json!({"status": "unresolved"}),
         fields: &["status"],
         describe,
+        field_flags: &[],
     };
-    change::run(&client, &ids, &change, context).await
+    change::run(&client, ids, &change, context).await
 }
 
 fn describe(item: &Value) -> String {

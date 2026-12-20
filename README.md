@@ -40,13 +40,13 @@ gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedi
 | `mothtrap auth logout` | Remove the stored token of the URL. A second run changes nothing. |
 | `mothtrap doctor` | Check the config file, the URL, the server, the token, the abilities, the project, the clock and the agent skills. |
 | `mothtrap projects list` | List the projects that the token can see. The default is one page. Add `--all` to get all the pages, `--limit N` to set the page size (1 to 100), or `--cursor C` to start at the `next_cursor` of an earlier page. |
-| `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
+| `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The value can also be `org-slug/project-slug`. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
 | `mothtrap issues list` | List the issues of the project. Filter with `--status`, `--level`, `--env`, `--release`, `--tag KEY:VALUE` and `--query`, and set the order with `--sort`. Pages work as in `projects list`: `--all`, `--limit N` and `--cursor C`. |
 | `mothtrap issues show <ID>...` | Show one or more issues by id or short id (`MOTH-123`). Each issue comes with its latest event, the stack trace and `code_locations`. Add `--event UUID` to show another event of one issue. |
 | `mothtrap issues resolve <ID>...` | Resolve issues. Add `--in-release VERSION` or `--next-release` to resolve in a release. |
 | `mothtrap issues unresolve <ID>...` | Set resolved or muted issues back to unresolved. |
 | `mothtrap issues mute <ID>...` | Mute issues until an unresolve. Add `--for 24h` (`m`, `h`, `d` or `w`) or `--until TIME` to set the end. |
-| `mothtrap issues assign <ID>... --to <USER_ID\|me\|none>` | Set or remove the assignee. `me` needs server v0.7.0 or later. |
+| `mothtrap issues assign <ID>... --to <USER_ID\|EMAIL\|me\|none>` | Set or remove the assignee. `me` needs server v0.7.0 or later. An email needs server v0.8.0 or later. |
 | `mothtrap issues comment <ID> --body <TEXT\|->` | Add a comment as the user of the token. `--body -` reads the text from stdin. Each call adds a new comment. |
 | `mothtrap issues comments <ID>` | List the comments of an issue, oldest first. |
 | `mothtrap events list <ISSUE_ID>` | List the stored events of an issue, newest first. Pages work as in `projects list`. |
@@ -149,11 +149,18 @@ A warning keeps exit code 0. The first failure sets the exit code: 10 to 13 for 
 
 ### Project ids and slugs
 
-A value of digits only is a project id. Another value is a slug.
+A project value has one of these forms. Each project command accepts them in `--project`, `MOTHTRAP_PROJECT` and `.mothtrap.json`. `projects show` also accepts them as its argument.
 
-Server v0.6.0 accepts only a numeric id in the API paths. Thus `projects show <SLUG>` reads each page of the project list to find the id. Then it gets the project by that id. A later server version will accept a slug in the paths.
+- Digits only: the project id, for example `12`.
+- A slug, for example `shop`.
+- The organization slug and the project slug with one slash, for example `acme/shop`.
 
-A slug is unique in one organization only. If a slug matches projects in two or more organizations, the CLI stops with exit code 2. Each project is then one more item in `errors`, with the `mothtrap projects show <ID>` command in `next`. If no project has the slug, the CLI stops with exit code 21 and `next` is `mothtrap projects list`.
+A slug is unique in one organization only. If a slug matches projects in two or more organizations, the CLI stops with exit code 2 and the code `ambiguous_project`. Each project is then one more item in `errors`, with the `mothtrap projects show` command for that project in `next`. If no project has the slug, the CLI stops with exit code 21 and `next` is `mothtrap projects list`.
+
+The CLI reads the server version before it sends a slug. It uses the `Mothtrap-Version` header of an earlier answer, or one `GET /api/v1/me`. An id needs no version check.
+
+- Server v0.8.0 and later accept the slug and `org-slug/project-slug` in the API paths. The CLI sends the value with the slash as `%2F`. For a slug in two organizations, the server answers 409, and the CLI takes the choices from the server text, for example `acme/shop` and `beta/shop`.
+- An older server accepts only the id. The CLI reads each page of the project list to find the id of the slug. For `org-slug/project-slug`, it also reads the organizations of the user from `GET /api/v1/me`. The choices of a slug in two organizations are the project ids.
 
 `data` of `projects show` is `{project, connection}`. `--fields` selects the fields of `project`. Name `connection` in `--fields` to keep it, for example `--fields id,slug,connection`.
 
@@ -173,7 +180,10 @@ Each filter flag of `issues list` maps to one parameter of the server:
 | `--query` | `query` | Text in the title or the culprit, or a short id. |
 | `--sort` | `sort` | `last_seen` (the server default), `first_seen`, `events`, `users` |
 
-`issues show` takes an id, for example `123`, or a short id, for example `MOTH-123`. The case of the prefix does not matter. Server v0.6.0 takes only the number in the path, so the CLI removes the prefix. The issue id is unique in the instance.
+`issues show` takes an id, for example `123`, or a short id, for example `MOTH-123`. The case of the prefix does not matter. Each command with an issue id accepts both forms. For a short id, the CLI reads the server version first, as for a project slug.
+
+- Server v0.8.0 and later accept the short id in the path. The CLI sends it as you gave it. The server checks the prefix (`MOTHTRAP_ISSUE_PREFIX`). A wrong prefix gives exit code 21.
+- An older server takes only the number in the path, so the CLI removes the prefix. The issue id is unique in the instance. If the prefix is not the prefix of the server, `issues show` writes a warning to stderr.
 
 `data` of `issues show` is `{items}`. Each item is `{issue, code_locations, notice, untrusted_event_data}`:
 
@@ -192,7 +202,7 @@ If an id of `issues show` is not found, the CLI shows the other issues. Then `ok
 | `resolve` | `{"status": "resolved"}`, with `"in_release": "<VERSION>"` or `"in_next_release": true` |
 | `unresolve` | `{"status": "unresolved"}` |
 | `mute` | `{"status": "muted"}`, with `"muted_until": "<TIME>"` for `--for` or `--until` |
-| `assign` | `{"assignee_id": <USER_ID>}`, or `{"assignee_id": null}` for `none` |
+| `assign` | `{"assignee_id": <USER_ID>}`, `{"assignee_email": "<EMAIL>"}`, or `{"assignee_id": null}` for `none` |
 
 `data` is `{items}`, with one item for each id. An item that worked has `id`, `short_id`, `ok: true` and the changed fields, for example `status` and `muted_until`. An item that failed has `id`, `ok: false` and the `code` of its error in `error`. The full error is in `errors`.
 
@@ -202,7 +212,9 @@ The server does not tell when a change changes nothing, for example a resolve of
 
 `--for 24h` is the time now plus 24 hours, in UTC. The CLI sends it as `muted_until`.
 
-`assign --to me` reads the user of the token from `GET /api/v1/me`. Server v0.6.0 and older do not have this route, so the CLI stops there with exit code 33. Then give the user id. The REST API does not take an email yet, so an email stops the command with exit code 2.
+`assign --to me` reads the user of the token from `GET /api/v1/me`. Server v0.6.0 and older do not have this route, so the CLI stops there with exit code 33. Then give the user id.
+
+`assign --to <EMAIL>` sends `assignee_email`. The server accepts the email of a member of the organization of the project, in any case. Server v0.8.0 and later have this field. On an older server, the CLI stops with exit code 33 and the minimum server version before it changes an issue. If the email is not the email of a member, the server answers 422 and the item fails with exit code 20. The item in `errors` names the field and the flag: `assignee_email (--to)`.
 
 `data` of `issues comment` is `{comment}`. `data` of `issues comments` is `{items}`. Each comment has `id`, `body`, `user {id, name}` and `created_at`. If a later server sends pages of comments, `issues comments` reads all the pages.
 
@@ -383,7 +395,7 @@ The rules of `--write`:
 |---|---|
 | `--url <URL>` | The URL of the instance. |
 | `--token <TOKEN>` | The API token. Use `MOTHTRAP_TOKEN` when you can, because other users can see a flag in the process list. |
-| `--project <ID\|SLUG>` | The project of a project command, for example `issues list`. |
+| `--project <ID\|SLUG>` | The project of a project command, for example `issues list`. The value can also be `org-slug/project-slug`. |
 | `--json` | Write one JSON envelope to stdout. This is the default when stdout is not a terminal, or when `MOTHTRAP_OUTPUT=json`. |
 | `--fields a,b` | Keep only these fields of each record. |
 | `--no-input` | Never ask a question. The CLI also never asks when stdin is not a terminal, `CI=true` or `MOTHTRAP_NO_INPUT=1`. |
@@ -414,6 +426,16 @@ Each CLI version needs a Mothtrap server of a minimum version.
 | 0.1.x | v0.7.0 or later |
 
 If the server is older, a command that needs a new route stops with exit code 33. The error gives the minimum server version. `mothtrap doctor` shows the version of the server.
+
+Some features of the CLI use a later server version when the server has it:
+
+| Feature | Server version | On an older server |
+|---|---|---|
+| A project slug and `org-slug/project-slug` in the API paths | v0.8.0 | The CLI finds the project id in the project list. |
+| A short id, for example `MOTH-123`, in the API paths | v0.8.0 | The CLI sends the number of the short id. |
+| `issues assign --to <EMAIL>` | v0.8.0 | Exit code 33. |
+
+A pre-release of a server version has the features of that version. For example, `0.8.0-beta.1` counts as v0.8.0.
 
 CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.7.0`, the first server version that has every route that the CLI uses.
 

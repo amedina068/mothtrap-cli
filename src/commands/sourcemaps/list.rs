@@ -41,6 +41,7 @@ pub const META: Meta = Meta {
         Kind::Server,
         Kind::Network,
         Kind::RateLimited,
+        Kind::ServerTooOld,
         Kind::LocalFile,
     ],
     writes: false,
@@ -73,8 +74,8 @@ pub async fn run(args: &ListArgs, context: &Context) -> Result<Reply, Error> {
     let settings = context.settings()?;
     let client = context.client_with(&settings)?;
     let wanted = projects::wanted(None, &settings)?;
-    let project_id = projects::resolve_id(&client, &wanted).await?;
-    let release = releases::find_by_version(&client, project_id, &args.release).await?;
+    let project = projects::resolve(&client, &wanted).await?;
+    let release = releases::find_by_version(&client, &project, &args.release).await?;
     let release_id = release["id"].as_u64().ok_or_else(|| {
         Error::new(
             Kind::Unexpected,
@@ -86,8 +87,8 @@ pub async fn run(args: &ListArgs, context: &Context) -> Result<Reply, Error> {
         .pages
         .read(
             &client,
-            &format!("/projects/{project_id}/releases/{release_id}/source-maps"),
-            || projects::id_not_found(project_id),
+            &project.path(&format!("/releases/{release_id}/source-maps")),
+            |error| project.map_error(error),
         )
         .await?;
 

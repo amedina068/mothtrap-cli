@@ -3,6 +3,9 @@
 //!
 //! Server v0.7.0 adds the route. An older server answers 404, and the helper
 //! gives exit 33 with the minimum server version.
+//!
+//! The module also has the feature gate of the later server versions:
+//! [`Feature`], [`supports`] and [`server_supports`].
 
 use reqwest::Method;
 use serde_json::Value;
@@ -66,6 +69,7 @@ pub async fn fetch(client: &Client, what: &str, fix: &str) -> Result<Me, Error> 
         })?;
     let mut body = response.json();
     let data = body.get_mut("data").map(Value::take).unwrap_or(Value::Null);
+    client.record_version_check(data["server"]["version"].as_str());
     if !data["user"].is_object() || !data["token"].is_object() {
         return Err(Error::new(
             Kind::Unexpected,
@@ -101,6 +105,91 @@ pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
 pub fn is_current(version: &str) -> Option<bool> {
     let minimum = parse_version(MIN_SERVER_VERSION)?;
     parse_version(version).map(|parsed| parsed >= minimum)
+}
+
+/// A server feature that a later server version adds. On a server that has
+/// the feature, the CLI uses it. On an older server, the CLI keeps the
+/// behavior of v0.1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Feature {
+    /// `{project}` in the paths takes a slug or `org-slug/project-slug`
+    /// (server slice S6).
+    ProjectSlugs,
+    /// `{issue}` in the paths takes a short id, for example `MOTH-123`
+    /// (server slice S6).
+    ShortIds,
+    /// `PATCH /api/v1/issues/{issue}` takes `assignee_email` (server slice S5).
+    AssignByEmail,
+}
+
+impl Feature {
+    /// The first server version with the feature.
+    pub const fn min_version(self) -> &'static str {
+        match self {
+            Self::ProjectSlugs | Self::ShortIds | Self::AssignByEmail => "v0.8.0",
+        }
+    }
+}
+
+/// True when the server `version` has `feature`.
+///
+/// The pre-release rule: the pre-release part does not count, as in
+/// [`parse_version`]. Thus `0.8.0-beta.1` has the features of v0.8.0, the
+/// same rule as for v0.7.0. The server tags a pre-release only after the
+/// routes of that version are on its main branch. A version that the CLI
+/// cannot read gives false, so the CLI keeps the v0.1 behavior.
+pub fn supports(version: &str, feature: Feature) -> bool {
+    match (parse_version(version), parse_version(feature.min_version())) {
+        (Some(found), Some(minimum)) => found >= minimum,
+        _ => false,
+    }
+}
+
+/// True when the server of `client` has `feature`.
+///
+/// 1. The `Mothtrap-Version` header of an earlier answer gives the version.
+/// 2. Else one `GET /api/v1/me` gives it: the header, or `data.server.version`.
+/// 3. A 404 with no header is a server older than v0.7.0. It has no feature.
+///
+/// The client keeps the result, so a batch asks one time only. Another error
+/// with no header, for example a rejected token, stops the command.
+pub async fn server_supports(client: &Client, feature: Feature) -> Result<bool, Error> {
+    if client.server_version().is_none() && !client.version_checked() {
+        match client.send(Method::GET, "/me", None).await {
+            Ok(response) => client.record_version_check(response.json()["data"]["server"]["version"].as_str()),
+            Err(_) if client.server_version().is_some() => client.record_version_check(None),
+            Err(error) if error.kind() == Kind::NotFound => client.record_version_check(None),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(client
+        .server_version()
+        .is_some_and(|version| supports(version, feature)))
+}
+
+/// The error of a server that does not have `feature` (exit 33). `what`
+/// names the command or the flag, for example `--to <EMAIL>`. `version` is
+/// the server version, if the server sent one.
+pub fn feature_too_old(what: &str, feature: Feature, version: Option<&str>, fix: &str) -> Error {
+    let found = match version {
+        Some(version) => format!("The server is Mothtrap {}.", printable(version)),
+        None => "The server sends no version.".to_owned(),
+    };
+    Error::new(
+        Kind::ServerTooOld,
+        format!(
+            "{what} needs Mothtrap server {} or later. {found}",
+            feature.min_version()
+        ),
+        fix,
+    )
+}
+
+/// The text of a server value on one line.
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|character| if character.is_control() { ' ' } else { character })
+        .collect()
 }
 
 /// The error of a server with no `GET /api/v1/me` route (exit 33).
@@ -147,6 +236,49 @@ mod tests {
         assert_eq!(is_current("1.0.0"), Some(true));
         assert_eq!(is_current("0.6.9"), Some(false));
         assert_eq!(is_current("dev"), None);
+    }
+
+    #[test]
+    fn a_feature_of_v0_8_0_starts_at_its_first_pre_release() {
+        for feature in [Feature::ProjectSlugs, Feature::ShortIds, Feature::AssignByEmail] {
+            assert_eq!(feature.min_version(), "v0.8.0");
+            for version in [
+                "0.8.0",
+                "v0.8.0",
+                "0.8.0-beta.1",
+                "0.8.0-rc.2+build.5",
+                "0.8.1",
+                "0.9",
+                "1.0.0",
+            ] {
+                assert!(supports(version, feature), "{version} must have {feature:?}");
+            }
+            for version in ["0.7.0", "v0.7.9", "0.7.99-beta.1", "0.6.0", "dev", "", "0.8.0.1"] {
+                assert!(!supports(version, feature), "{version} must not have {feature:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_feature_error_names_the_minimum_and_the_server_version() {
+        let error = feature_too_old(
+            "--to <EMAIL>",
+            Feature::AssignByEmail,
+            Some("0.7.0\n"),
+            "Give a user id.",
+        );
+        assert_eq!(error.exit_code(), 33);
+        assert_eq!(error.code(), "server_too_old");
+        assert_eq!(
+            error.message(),
+            "--to <EMAIL> needs Mothtrap server v0.8.0 or later. The server is Mothtrap 0.7.0 ."
+        );
+        let error = feature_too_old("--to <EMAIL>", Feature::AssignByEmail, None, "Give a user id.");
+        assert!(
+            error.message().ends_with("The server sends no version."),
+            "{}",
+            error.message()
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub const META: Meta = Meta {
         "mothtrap issues resolve 41 --next-release",
     ],
     endpoint: Some(
-        "PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. The CLI strips the prefix of a short id.",
+        "PATCH /api/v1/issues/{issue} with {status: resolved}, one request for each id. A server older than v0.8.0 gets the number of a short id.",
     ),
     ability: Some(WRITE_ABILITY),
     data: "{items[{id, short_id, ok, status, resolved_in_release, resolved_in_next_release} | {id, ok, error}]}",
@@ -56,8 +56,9 @@ pub async fn run(args: &ResolveArgs, context: &Context) -> Result<Reply, Error> 
         body: body(args),
         fields: FIELDS,
         describe,
+        field_flags: &[],
     };
-    change::run(&client, &ids, &change, context).await
+    change::run(&client, ids, &change, context).await
 }
 
 /// The body of each `PATCH`.

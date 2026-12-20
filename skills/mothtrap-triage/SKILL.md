@@ -89,6 +89,18 @@ Use this workflow to fix a production error that Mothtrap reports. An issue is a
 6. Add one comment to each issue. `issues comment` takes one id.
 7. If `data.next_cursor` is not null and the user wants more, list the next page with `--cursor`.
 
+## Assign an issue
+
+If the user asks to give an issue to a person, assign it. `--to` takes the email of a member, a user id, `me` or `none`.
+
+```sh
+mothtrap issues assign MOTH-123 --to ana@example.com
+mothtrap issues assign MOTH-123 MOTH-124 --to me
+```
+
+- An email needs Mothtrap server v0.8.0 or later. An older server exits 33. Then ask the user for the user id.
+- If the email is not the email of a member of the organization of the project, the CLI exits 20.
+
 ## Batch results
 
 `issues show`, `resolve`, `unresolve`, `mute` and `assign` take many ids. The CLI sends one request for each id, in order.
@@ -145,4 +157,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap events show` | Show one event of the project by its id, with its issue, the stack trace and the code locations. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/events.md](references/events.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: 12920edaaedee8af7a2b6a06fcb02f2fe5627161c2802af585bbacd191fa5dad -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 25f4dc5eac8c4ce8c76e0624622fe3ec91b55fd2a9a2cd298608fac3c801d5eb -->

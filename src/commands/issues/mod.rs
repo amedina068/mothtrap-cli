@@ -1,10 +1,13 @@
 //! `mothtrap issues`: list, show and change the issues of a project, and
 //! read and write their comments.
 //!
-//! Server v0.6.0 takes only a numeric id in `/issues/{issue}`. Thus the CLI
-//! strips the prefix of a short id, for example `MOTH-123`, and sends the
-//! number. The issue id is unique in the instance, so the prefix adds nothing.
-//! Server slice S6 adds short ids in the paths.
+//! An issue argument is a number or a short id, for example `MOTH-123`.
+//!
+//! - Server v0.8.0 and later (slice S6) take the short id in
+//!   `/issues/{issue}`. The CLI sends it as the user gave it, and the server
+//!   checks the prefix. A wrong prefix gets 404.
+//! - An older server takes only the number. The CLI strips the prefix and
+//!   sends the number. The issue id is unique in the instance.
 
 pub mod assign;
 pub mod change;
@@ -16,6 +19,8 @@ pub mod resolve;
 pub mod show;
 pub mod unresolve;
 
+use crate::client::{Client, path_segment};
+use crate::commands::me::{self, Feature};
 use crate::error::{Error, Kind};
 
 /// The ability of each read route of this group.
@@ -24,16 +29,70 @@ pub const ABILITY: &str = "issues:read";
 /// The ability of each write route of this group.
 pub const WRITE_ABILITY: &str = "issues:write";
 
-/// The id of each argument, with the text that the user gave. A bad id
-/// stops the command before the first request.
-pub fn parse_ids(inputs: &[String]) -> Result<Vec<(String, u64)>, Error> {
-    inputs
-        .iter()
-        .map(|input| {
-            let id = parse_issue_id(input).ok_or_else(|| invalid_id(input))?;
-            Ok((input.trim().to_owned(), id))
-        })
-        .collect()
+/// One issue argument.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueRef {
+    /// The text that the user gave, with no spaces at the ends.
+    pub input: String,
+    /// The number of the issue.
+    pub id: u64,
+    /// True when the path has the short id. Then the server checks the
+    /// prefix.
+    pub server_checks_prefix: bool,
+}
+
+impl IssueRef {
+    /// The API path of the issue with `rest` after it, for example
+    /// `/issues/MOTH-12/comments` for `/comments`.
+    pub fn path(&self, rest: &str) -> String {
+        if self.server_checks_prefix {
+            format!("/issues/{}{rest}", path_segment(&self.input))
+        } else {
+            format!("/issues/{}{rest}", self.id)
+        }
+    }
+
+    /// True when the user gave a short id, not a number.
+    pub fn is_short_id(&self) -> bool {
+        short_id_prefix(&self.input).is_some()
+    }
+}
+
+/// The issue of one argument. A bad id is a usage error (exit 2).
+pub fn parse_one(input: &str) -> Result<IssueRef, Error> {
+    let id = parse_issue_id(input).ok_or_else(|| invalid_id(input))?;
+    Ok(IssueRef {
+        input: input.trim().to_owned(),
+        id,
+        server_checks_prefix: false,
+    })
+}
+
+/// The issue of each argument. A bad id stops the command before the first
+/// request.
+pub fn parse_ids(inputs: &[String]) -> Result<Vec<IssueRef>, Error> {
+    inputs.iter().map(|input| parse_one(input)).collect()
+}
+
+/// Puts each short id into the paths when the server takes short ids
+/// (v0.8.0 and later). On an older server, the paths keep the number. A
+/// list with numbers only needs no version check.
+pub async fn use_short_ids(client: &Client, issues: &mut [IssueRef]) -> Result<(), Error> {
+    if !issues.iter().any(IssueRef::is_short_id) || !me::server_supports(client, Feature::ShortIds).await? {
+        return Ok(());
+    }
+    for issue in issues.iter_mut().filter(|issue| issue.is_short_id()) {
+        issue.server_checks_prefix = true;
+    }
+    Ok(())
+}
+
+/// [`parse_one`] and [`use_short_ids`] for a command with one issue.
+pub async fn resolve_one(client: &Client, issue: IssueRef) -> Result<IssueRef, Error> {
+    let mut issues = [issue];
+    use_short_ids(client, &mut issues).await?;
+    let [issue] = issues;
+    Ok(issue)
 }
 
 /// The error for text that is not an issue id (exit 2).

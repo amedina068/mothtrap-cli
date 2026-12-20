@@ -46,6 +46,7 @@ pub const META: Meta = Meta {
         Kind::Server,
         Kind::Network,
         Kind::RateLimited,
+        Kind::ServerTooOld,
         Kind::LocalFile,
     ],
     writes: false,
@@ -75,15 +76,15 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
     let settings = context.settings()?;
     let client = context.client_with(&settings)?;
     let wanted = projects::wanted(None, &settings)?;
-    let project_id = projects::resolve_id(&client, &wanted).await?;
+    let project = projects::resolve(&client, &wanted).await?;
 
-    let path = format!("/projects/{project_id}/events/{event}");
+    let path = project.path(&format!("/events/{event}"));
     let body = client
         .send(Method::GET, &path, None)
         .await
         .map_err(|error| match error.kind() {
-            Kind::NotFound => not_found(event, project_id),
-            _ => error,
+            Kind::NotFound => not_found(event, project.label()),
+            _ => project.map_error(error),
         })?
         .json();
     let Some(Value::Object(detail)) = body.get("data") else {
@@ -110,10 +111,10 @@ fn is_event_id(text: &str) -> bool {
     hex.len() == 32 && hex.iter().all(char::is_ascii_hexdigit) && text.len() <= 36
 }
 
-fn not_found(event: &str, project_id: u64) -> Error {
+fn not_found(event: &str, project: &str) -> Error {
     Error::new(
         Kind::NotFound,
-        format!("Project {project_id} has no event {event} that the token can see (HTTP 404)."),
+        format!("Project {project} has no event {event} that the token can see (HTTP 404)."),
         "Check the event id and the project. The retention period can also remove an old event.",
     )
     .with_code("event_not_found")

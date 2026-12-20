@@ -64,8 +64,9 @@ pub async fn run(args: &MuteArgs, context: &Context) -> Result<Reply, Error> {
         body: body(until.as_deref()),
         fields: &["status", "muted_until"],
         describe,
+        field_flags: &[],
     };
-    change::run(&client, &ids, &change, context).await
+    change::run(&client, ids, &change, context).await
 }
 
 /// The body of each `PATCH`.
