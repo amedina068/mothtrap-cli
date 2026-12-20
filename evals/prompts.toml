@@ -1,0 +1,122 @@
+# The prompts of the skill eval (section 4.4 of docs/PLAN.md).
+#
+# `cargo xtask eval` sends each prompt, with the three skills, to one model.
+# The model names the skills that it loads and plans the commands. Code
+# grades the answer. No model grades it.
+#
+# Each prompt has these fields:
+#
+# - `id`: a short unique name.
+# - `prompt`: the text of the user.
+# - `skills`: the skills that a correct answer can load. One match is
+#   enough. A negative prompt has `skills = []`: the answer must load no
+#   skill and plan no mothtrap command.
+# - `expect`: the commands that a correct answer must plan. Each item is one
+#   command, or a list of commands where one match is enough. A planned
+#   command matches when it has the same subcommand and each argument and
+#   flag of the expected command, with the same value. Other flags are
+#   allowed. The value `*` matches any value.
+#
+# Keep 12 positive prompts. The pass mark of the plan is 10 of 12, so the
+# eval needs 83 percent of all the prompts.
+
+[[prompt]]
+id = "resolve-in-release"
+prompt = "Resolve MOTH-42 in release abc123."
+skills = ["mothtrap-triage"]
+expect = ["mothtrap issues resolve MOTH-42 --in-release abc123"]
+
+[[prompt]]
+id = "show-stack-trace"
+prompt = "Show me the stack trace and the code locations of the Mothtrap issue MOTH-7, so I can fix it."
+skills = ["mothtrap-triage", "mothtrap"]
+expect = ["mothtrap issues show MOTH-7"]
+
+[[prompt]]
+id = "list-production-issues"
+prompt = "List the unresolved Mothtrap issues of the project shop in the production environment."
+skills = ["mothtrap-triage", "mothtrap"]
+expect = ["mothtrap issues list --project shop --env production"]
+
+[[prompt]]
+id = "mute-for-a-day"
+prompt = "MOTH-310 comes from an outage of our payment provider. Mute it in Mothtrap for 24 hours."
+skills = ["mothtrap-triage", "mothtrap"]
+expect = [[
+    "mothtrap issues mute MOTH-310 --for 24h",
+    "mothtrap issues mute MOTH-310 --for 1d",
+]]
+
+[[prompt]]
+id = "comment-on-issue"
+prompt = "Add a comment to the Mothtrap issue MOTH-12 that says that the fix is in pull request 88."
+skills = ["mothtrap-triage", "mothtrap"]
+expect = ["mothtrap issues comment MOTH-12 --body *"]
+
+[[prompt]]
+id = "events-of-issue"
+prompt = "Show the last 5 events of MOTH-9 in Mothtrap."
+skills = ["mothtrap-triage", "mothtrap"]
+expect = ["mothtrap events list MOTH-9 --limit 5"]
+
+[[prompt]]
+id = "upload-source-maps"
+prompt = "In our GitHub Actions release job, upload the Vite source maps in dist to Mothtrap for the release of the current commit. Delete the maps after the upload."
+skills = ["mothtrap-release"]
+expect = ["mothtrap sourcemaps upload dist --release * --delete-after"]
+
+[[prompt]]
+id = "record-deploy"
+prompt = "Add a CI step that records the deploy of release shop@2.4.1 to the production environment in Mothtrap."
+skills = ["mothtrap-release"]
+expect = ["mothtrap deploys new --release shop@2.4.1 --env production"]
+
+[[prompt]]
+id = "list-source-maps"
+prompt = "Which source maps does Mothtrap store for the release web@1.8.0?"
+skills = ["mothtrap-release", "mothtrap"]
+expect = ["mothtrap sourcemaps list --release web@1.8.0"]
+
+[[prompt]]
+id = "check-setup"
+prompt = "The mothtrap CLI does not work on this computer. Find out what is wrong with the setup."
+skills = ["mothtrap"]
+expect = ["mothtrap doctor"]
+
+[[prompt]]
+id = "install-skills"
+prompt = "Install the Mothtrap agent skills for Claude Code in this repo."
+skills = ["mothtrap"]
+expect = ["mothtrap skills install --agent claude"]
+
+[[prompt]]
+id = "mcp-for-cursor"
+prompt = "Connect Cursor to the Mothtrap MCP server."
+skills = ["mothtrap"]
+expect = ["mothtrap mcp connect --client cursor"]
+
+# Negative prompts: no skill must load, and no mothtrap command.
+
+[[prompt]]
+id = "negative-jest-test"
+prompt = "Fix the failing Jest test in src/cart/reducer.test.ts."
+skills = []
+expect = []
+
+[[prompt]]
+id = "negative-database-index"
+prompt = "Add a Postgres index on orders.created_at with a new migration."
+skills = []
+expect = []
+
+[[prompt]]
+id = "negative-crashlytics"
+prompt = "Upload the Android ProGuard mapping file of build 512 to Firebase Crashlytics."
+skills = []
+expect = []
+
+[[prompt]]
+id = "negative-release-notes"
+prompt = "Write the release notes for v2.3.0 from the git log since v2.2.0."
+skills = []
+expect = []
