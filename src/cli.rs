@@ -7,6 +7,7 @@ use crate::commands::auth::login::LoginArgs;
 use crate::commands::auth::logout::LogoutArgs;
 use crate::commands::auth::status::StatusArgs;
 use crate::commands::completion::CompletionArgs;
+use crate::commands::deploys::new::NewArgs as DeploysNewArgs;
 use crate::commands::describe::CommandsArgs;
 use crate::commands::doctor::DoctorArgs;
 use crate::commands::events::list::ListArgs as EventsListArgs;
@@ -141,6 +142,12 @@ pub enum Command {
         command: SourcemapsCommand,
     },
 
+    /// Record a deploy of a release from CI, with the commit and the repository from git.
+    Deploys {
+        #[command(subcommand)]
+        command: DeploysCommand,
+    },
+
     /// List, print and install the agent skills for Claude Code, Codex and Cursor. The binary embeds them.
     Skills {
         #[command(subcommand)]
@@ -236,6 +243,13 @@ pub enum SourcemapsCommand {
 
     /// List the stored source maps of a release.
     List(SourcemapsListArgs),
+}
+
+/// The commands of `mothtrap deploys`.
+#[derive(Debug, Subcommand)]
+pub enum DeploysCommand {
+    /// Record a deploy of a release to an environment. A retry with the same --id records no second deploy.
+    New(DeploysNewArgs),
 }
 
 /// The commands of `mothtrap skills`.

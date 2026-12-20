@@ -21,6 +21,7 @@ events show        no      Show one event of the project by its id, with its iss
 releases list      no      List the releases of the project, newest first, with their counts of events and new issues
 sourcemaps upload  yes     Check the source maps on this computer, then upload them to a release in groups of 20 files and 48 MiB
 sourcemaps list    no      List the stored source maps of a release
+deploys new        yes     Record a deploy of a release to an environment. A retry with the same --id records no second deploy
 skills list        no      List the agent skills that this binary embeds, with their versions and files
 skills read        no      Print one file of an embedded skill with no install, so an agent can read it
 skills install     yes     Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents

@@ -10,7 +10,7 @@ metadata:
 
 `mothtrap` is the client CLI of Mothtrap, the self-hosted error tracker. It calls the REST API of one Mothtrap instance with an API token. This skill is for mothtrap-cli {{version}}.
 
-For the fix loop of one issue, read the `mothtrap-triage` skill. For source maps and releases in CI, read the `mothtrap-release` skill.
+For the fix loop of one issue, read the `mothtrap-triage` skill. For source maps, releases and deploys in CI, read the `mothtrap-release` skill.
 
 ## Rules
 
@@ -91,6 +91,8 @@ mothtrap commands issues list --json
 <!-- generated:commands releases -->
 
 <!-- generated:commands sourcemaps -->
+
+<!-- generated:commands deploys -->
 
 <!-- generated:commands skills -->
 

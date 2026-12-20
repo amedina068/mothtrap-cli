@@ -367,6 +367,89 @@ fn projects_list_and_show_against_the_real_server() {
     assert_eq!(rejected.code, Some(11), "{rejected:?}");
 
     auth_and_doctor_against_the_real_server(&server);
+    deploys_against_the_real_server(&server);
+}
+
+/// `deploys new` of slice C10. Server v0.6.0 has no deploy route. There the
+/// CLI exits 33 and keeps the id in `data`. Server v0.7.0 answers 201, then
+/// 200 for a replay with the same id. The test reads the answer of `/me`
+/// first, so it needs no change when `.server-ref` moves to v0.7.0.
+fn deploys_against_the_real_server(server: &Server) {
+    const SHA: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+    const ID: &str = "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f";
+    const VERSION: &str = "e2e@2.0.0+build/7";
+    let slug = server.project_slug.as_str();
+    // A folder with no git repository, so the commit comes from the flags.
+    let folder = tempfile::tempdir().expect("a temp dir");
+    let ceiling = folder
+        .path()
+        .parent()
+        .unwrap_or_else(|| folder.path())
+        .display()
+        .to_string();
+    let deploy = |cli: Cli, project: &str| {
+        cli.cwd(folder.path()).env("GIT_CEILING_DIRECTORIES", &ceiling).args([
+            "deploys",
+            "new",
+            "--release",
+            VERSION,
+            "--env",
+            "production",
+            "--project",
+            project,
+            "--commit",
+            SHA,
+            "--repository",
+            "acme/shop",
+            "--name",
+            "e2e",
+            "--id",
+            ID,
+        ])
+    };
+
+    // A dry run works on each server, with no URL and no token.
+    let dry = ok_data(
+        &deploy(Cli::new(), &server.project_id.to_string())
+            .args(["--dry-run"])
+            .run_blocking(),
+        "client.deploys.new",
+    );
+    assert_eq!(
+        dry["request"]["path"],
+        format!(
+            "/api/v1/projects/{}/releases/e2e%402.0.0%2Bbuild%2F7/deploys",
+            server.project_id
+        )
+    );
+    assert_eq!(dry["request"]["body"]["id"], ID);
+
+    let me = server.cli().args(["api", "GET", "/me"]).run_blocking();
+    let first = deploy(server.cli(), slug).run_blocking();
+    if me.code == Some(21) {
+        assert_eq!(first.code, Some(33), "{first:?}");
+        let envelope = first.json();
+        assert_eq!(envelope["errors"][0]["code"], "server_too_old", "{envelope}");
+        assert_eq!(envelope["data"]["client_id"], ID, "{envelope}");
+        return;
+    }
+
+    let created = ok_data(&first, "client.deploys.new");
+    assert_eq!(created["created"], true, "{created}");
+    assert_eq!(created["client_id"], ID);
+    assert_eq!(created["deploy"]["client_id"], ID);
+    assert_eq!(created["deploy"]["release"], VERSION);
+    assert_eq!(created["deploy"]["environment"], "production");
+    assert_eq!(created["deploy"]["commit"]["sha"], SHA);
+    assert_eq!(created["deploy"]["commit"]["repository"], "acme/shop");
+
+    let replay = ok_data(&deploy(server.cli(), slug).run_blocking(), "client.deploys.new");
+    assert_eq!(replay["created"], false, "{replay}");
+    assert_eq!(replay["deploy"]["id"], created["deploy"]["id"]);
+
+    let missing = deploy(server.cli(), "999999").run_blocking();
+    assert_eq!(missing.code, Some(21), "{missing:?}");
+    assert_eq!(missing.json()["errors"][0]["code"], "project_not_found");
 }
 
 /// The commands of slice C8: `auth login`, `auth status`, `auth logout` and

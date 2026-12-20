@@ -334,6 +334,12 @@ impl Error {
                 format!("The server failed with HTTP {status}."),
                 "Run the command again one time. If it fails again, give the server log to the administrator.",
             ),
+            405 => Self::new(
+                Kind::Unexpected,
+                format!("The server has no {path} route for this method (HTTP 405)."),
+                "Check the method and the path. An older server can lack the route.",
+            )
+            .with_code("method_not_allowed"),
             300..=399 => Self::new(
                 Kind::Network,
                 format!("The server sent a redirect (HTTP {status}). The CLI does not follow redirects."),
@@ -347,6 +353,26 @@ impl Error {
             )
             .with_code("unexpected_status"),
         }
+    }
+
+    /// Adds the CLI flag to each field item of a `422`, for example
+    /// `commit.sha (--commit): ...`. `flags` maps a server field to its flag.
+    /// A field with no flag keeps its item as it is.
+    #[must_use]
+    pub fn with_field_flags(mut self, flags: &[(&str, &str)]) -> Self {
+        if !self.details_replace_main {
+            return self;
+        }
+        for detail in &mut self.details {
+            let Some((field, text)) = detail.message.split_once(": ") else {
+                continue;
+            };
+            if let Some((_, flag)) = flags.iter().find(|(name, _)| *name == field) {
+                detail.fix = format!("Correct {flag}, then run the command again.");
+                detail.message = format!("{field} ({flag}): {text}");
+            }
+        }
+        self
     }
 
     pub fn kind(&self) -> Kind {
@@ -473,6 +499,7 @@ mod tests {
             (301, "", Kind::Network),
             (400, "", Kind::Unexpected),
             (405, "", Kind::Unexpected),
+            (406, "", Kind::Unexpected),
         ];
 
         for (status, body, kind) in cases {
@@ -505,6 +532,21 @@ mod tests {
 
         let messages: Vec<String> = error.items().into_iter().map(|item| item.message).collect();
         assert_eq!(messages, ["name: Too long.", "name: Taken.", "slug: Bad slug."]);
+    }
+
+    #[test]
+    fn the_field_flags_go_into_the_items_of_a_422() {
+        let error = Error::from_status(
+            422,
+            "/x",
+            br#"{"message":"Bad.","errors":{"environment":["Too long."],"version":["Bad."]}}"#,
+        )
+        .with_field_flags(&[("environment", "--env")]);
+
+        let items = error.items();
+        assert_eq!(items[0].message, "environment (--env): Too long.");
+        assert_eq!(items[0].fix, "Correct --env, then run the command again.");
+        assert_eq!(items[1].message, "version: Bad.");
     }
 
     #[test]

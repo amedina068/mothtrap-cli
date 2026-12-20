@@ -54,6 +54,7 @@ fn commands_json_describes_each_command() {
             "releases list",
             "sourcemaps upload",
             "sourcemaps list",
+            "deploys new",
             "skills list",
             "skills read",
             "skills install",

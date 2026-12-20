@@ -39,6 +39,18 @@ const CLEARED: &[&str] = &[
     "https_proxy",
     "all_proxy",
     "no_proxy",
+    // The commit and the repository of `deploys new`. CI sets some of them.
+    "GITHUB_SHA",
+    "GITHUB_REPOSITORY",
+    "CI_COMMIT_SHA",
+    "CI_PROJECT_PATH",
+    "BITBUCKET_COMMIT",
+    "BITBUCKET_REPO_FULL_NAME",
+    "CIRCLE_SHA1",
+    "CIRCLE_PROJECT_USERNAME",
+    "CIRCLE_PROJECT_REPONAME",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
 ];
 
 /// One run of the binary.

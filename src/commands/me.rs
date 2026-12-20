@@ -80,6 +80,29 @@ pub async fn fetch(client: &Client, what: &str, fix: &str) -> Result<Me, Error> 
     })
 }
 
+/// The major, minor and patch numbers of a version such as `0.7.0`,
+/// `v0.7.1` or `0.7.0-beta.1`. The pre-release part does not count, so a
+/// beta of v0.7.0 has the routes of v0.7.0.
+pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
+    let text = text.trim().trim_start_matches('v');
+    let core = text.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next().map_or(Some(0), |part| part.parse().ok())?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+/// True when `version` is [`MIN_SERVER_VERSION`] or later. `None` when the
+/// CLI cannot read the version.
+pub fn is_current(version: &str) -> Option<bool> {
+    let minimum = parse_version(MIN_SERVER_VERSION)?;
+    parse_version(version).map(|parsed| parsed >= minimum)
+}
+
 /// The error of a server with no `GET /api/v1/me` route (exit 33).
 pub fn server_too_old(what: &str, fix: &str) -> Error {
     Error::new(
@@ -115,6 +138,15 @@ mod tests {
             token_page("https://example.com/mothtrap"),
             "https://example.com/mothtrap/settings/tokens"
         );
+    }
+
+    #[test]
+    fn a_version_is_current_from_the_minimum_on() {
+        assert_eq!(is_current("0.7.0"), Some(true));
+        assert_eq!(is_current("v0.7.0-beta.1"), Some(true));
+        assert_eq!(is_current("1.0.0"), Some(true));
+        assert_eq!(is_current("0.6.9"), Some(false));
+        assert_eq!(is_current("dev"), None);
     }
 
     #[test]
