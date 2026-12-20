@@ -1,6 +1,6 @@
 # Commands: `mothtrap releases`
 
-The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.1.0-beta.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap releases list
 
@@ -29,4 +29,4 @@ mothtrap releases list
 mothtrap releases list --project shop --limit 5 --fields version,events,new_issues
 mothtrap releases list --all
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: 1065967608b6ec5ae92722fe71622c9318844e1afc18d68e72eb13964224a00a -->
+<!-- mothtrap-cli-version: 0.1.0-beta.1 sha256: bc1e4d6482386300da2c88efbfce96e458d0a2d7bd6ca5b783822615f78ef826 -->
