@@ -177,7 +177,7 @@ pub enum Command {
 /// The commands of `mothtrap auth`.
 #[derive(Debug, Subcommand)]
 pub enum AuthCommand {
-    /// Check an API token with the server, then store the URL and the token in the user config file.
+    /// Log in with the browser (device login) or an API token, then store the URL and the token in the user config file.
     Login(LoginArgs),
 
     /// Show the URL, the masked token, the project, the source of each setting, and the user of the token.

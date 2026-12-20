@@ -3,7 +3,7 @@ source: src/commands/describe.rs
 expression: text
 ---
 COMMAND            WRITES  SUMMARY
-auth login         yes     Check an API token with the server, then store the URL and the token in the user config file
+auth login         yes     Log in with the browser (device login) or an API token, then store the URL and the token in the user config file
 auth status        no      Show the URL, the masked token, the project, the source of each setting, and the user of the token
 auth logout        yes     Remove the stored token of the URL from the user config file
 projects list      no      List the projects that the token can see, one page at a time or all of them

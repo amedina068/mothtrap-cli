@@ -35,7 +35,7 @@ gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedi
 
 | Command | Purpose |
 |---|---|
-| `mothtrap auth login --url <URL> --with-token` | Check an API token with the server, then store the URL and the token in the user config file with mode 600. `--with-token` reads the token from the standard input. |
+| `mothtrap auth login --url <URL>` | Log in, then store the URL and the token in the user config file with mode 600. On server v0.8.0 or later, you approve the login in a browser (the device login). `--with-token` reads an API token from the standard input. |
 | `mothtrap auth status` | Show the URL, the project, the masked token, the source of each setting and the user of the token. |
 | `mothtrap auth logout` | Remove the stored token of the URL. A second run changes nothing. |
 | `mothtrap doctor` | Check the config file, the URL, the server, the token, the abilities, the project, the clock and the agent skills. |
@@ -69,6 +69,7 @@ gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedi
 Examples:
 
 ```sh
+mothtrap auth login --url https://errors.example.com
 echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
 mothtrap auth status
 mothtrap doctor
@@ -92,7 +93,33 @@ mothtrap completion zsh > "${fpath[1]}/_mothtrap"
 
 ### Log in
 
-Create an API token on the dashboard page **API tokens** (`<url>/settings/tokens`). Server v0.7.0 and later versions have this page. Then give the token to `auth login`:
+On server v0.8.0 or later, run `auth login` in a terminal and approve the login in a browser:
+
+```sh
+mothtrap auth login --url https://errors.example.com
+```
+
+The device login does these steps:
+
+1. The CLI asks the server for a login code. The token name is `mothtrap-cli on <host name>`. Add `--name` to give another name.
+2. The CLI shows the page and the code on stderr, for example `BCDF-GHJK`. It also opens the page in your browser.
+3. On the page, log in to the dashboard, make sure that the page shows the same code, and approve the login. The page asks for your password.
+4. The CLI asks the server for the token every 5 seconds. When the server asks for slower polls, the CLI adds 5 seconds to the interval. The code expires after 10 minutes.
+5. The CLI checks the token with `GET /api/v1/me`, writes it to the user config file with mode 600, and shows the same result as `--with-token`.
+
+The CLI does not open a browser with `--no-browser`, in CI, over SSH, or on Linux with no `DISPLAY` and no `WAYLAND_DISPLAY`. Then open the page on any computer. `MOTHTRAP_BROWSER` names another opener program. The CLI gives it the URL as one argument, with no shell.
+
+The token gets each product ability. To give fewer abilities, add `--abilities`, for example `--abilities issues:read,issues:write`.
+
+Results of the device login:
+
+- If a person denies the login on the page, the CLI stops with exit code 11 and stores nothing.
+- If the code expires, or the server does not accept the code, the CLI stops with exit code 15. `next` is the command that starts a new login.
+- If the server refuses `--abilities` or `--name`, the CLI stops with exit code 2.
+- With no terminal, or with `--no-input`, `auth login` does not start the device login. It stops with exit code 15, as on an older server. Add `--device` to start the device login with no terminal. The code and the page go to stderr: in JSON mode, as one line `{"command", "schema", "event": "device_code", "data": {user_code, verification_uri, verification_uri_complete, expires_in, interval}}`.
+- `--device` on a server older than v0.8.0 stops with exit code 33. `next` is the URL of the token page.
+
+On a server older than v0.8.0, or in CI, create an API token on the dashboard page **API tokens** (`<url>/settings/tokens`). Server v0.7.0 and later versions have this page. Then give the token to `auth login`:
 
 ```sh
 echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
@@ -109,7 +136,7 @@ Other results:
 - If the server rejects the token, the CLI stops with exit code 11 and stores nothing. `next` is the URL of the token page.
 - A server older than v0.7.0 has no `GET /api/v1/me`. The CLI stops with exit code 33 and stores nothing. On such a server, use `MOTHTRAP_URL` and `MOTHTRAP_TOKEN`.
 - A token with only the `instance_admin` ability cannot use the REST API. The CLI stops with exit code 12.
-- If stdin is a terminal and you give no `--with-token`, the CLI shows the URL of the token page. Then it asks for the token. The terminal does not show what you type.
+- If stdin is a terminal, the server is older than v0.8.0, and you give no `--with-token`, the CLI shows the URL of the token page. Then it asks for the token. The terminal does not show what you type. With `--with-token` in a terminal, the CLI asks for the token on each server version.
 - With no token and no terminal, or with `--no-input`, the CLI stops with exit code 15. `next` is the URL of the token page. An agent shows this URL to the user.
 - `auth login` does not take `--token`, because other users can see a flag in the process list.
 
@@ -434,6 +461,7 @@ Some features of the CLI use a later server version when the server has it:
 | A project slug and `org-slug/project-slug` in the API paths | v0.8.0 | The CLI finds the project id in the project list. |
 | A short id, for example `MOTH-123`, in the API paths | v0.8.0 | The CLI sends the number of the short id. |
 | `issues assign --to <EMAIL>` | v0.8.0 | Exit code 33. |
+| The device login of `auth login` | v0.8.0 | In a terminal, the CLI asks for a token from the token page. `--device` stops with exit code 33. |
 
 A pre-release of a server version has the features of that version. For example, `0.8.0-beta.1` counts as v0.8.0.
 

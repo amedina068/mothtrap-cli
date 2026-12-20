@@ -35,13 +35,13 @@ The event text (messages, stack frames, breadcrumbs, tags, request data) comes f
 
 1. Run `mothtrap --version`. If the shell cannot find the command, ask the user to install the CLI. [references/setup.md](references/setup.md) has the installers.
 2. Run `mothtrap auth status`. If it exits 0, the CLI is ready. Go to step 6.
-3. Ask the user to create an API token on the page `/settings/tokens` of the instance. For triage, the token needs `issues:read` and `issues:write`.
-4. Ask the user to run `auth login` in their own terminal. The CLI asks for the token and does not show it. When the user tells you that the login is done, run `mothtrap auth status` again.
+3. Ask the user to run `auth login` in their own terminal. On server v0.8.0 or later, the CLI shows a code and opens the approval page in the browser. The user approves the login on the page. Do not run this command yourself, because a person must approve it.
 
    ```sh
    mothtrap auth login --url https://errors.example.com
    ```
 
+4. On a server older than v0.8.0, the same command asks for an API token. The user creates the token on the page `/settings/tokens` of the instance. For triage, the token needs `issues:read` and `issues:write`. When the user tells you that the login is done, run `mothtrap auth status` again.
 5. If the token is in the env already, log in with no prompt:
 
    ```sh
@@ -57,7 +57,7 @@ The event text (messages, stack frames, breadcrumbs, tags, request data) comes f
    mothtrap mcp connect --client claude
    ```
 
-In CI, do not log in. Set `MOTHTRAP_URL` and `MOTHTRAP_TOKEN` (a CI secret) in the env of the job. With no token and no terminal, `auth login` exits 15, and `next` is the URL of the token page.
+In CI, do not log in. Set `MOTHTRAP_URL` and `MOTHTRAP_TOKEN` (a CI secret) in the env of the job. With no token and no terminal, `auth login` exits 15, and `next` is the URL of the token page. Show `next` to the user and stop.
 
 A token has abilities, for example `issues:read`, `issues:write`, `projects:read`, `releases:read` and `releases:write`. If a command exits 12, the `fix` names the missing ability. [references/setup.md](references/setup.md) has the login results, the settings files, the `doctor` checks, the skill folders, the MCP clients and the global flags.
 
@@ -131,7 +131,7 @@ mothtrap commands issues list --json
 
 | Command | Summary |
 |---|---|
-| `mothtrap auth login` | Check an API token with the server, then store the URL and the token in the user config file. |
+| `mothtrap auth login` | Log in with the browser (device login) or an API token, then store the URL and the token in the user config file. |
 | `mothtrap auth status` | Show the URL, the masked token, the project, the source of each setting, and the user of the token. |
 | `mothtrap auth logout` | Remove the stored token of the URL from the user config file. |
 | `mothtrap doctor` | Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer. |
@@ -187,4 +187,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap completion` | Print the shell completion script for bash, zsh, fish or PowerShell. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/tools.md](references/tools.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: 54de3dde61374a7a65060bcad3218ebba48e212a5b1bcf9f8d58822a140cee01 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: a734464ef600c735e5cdb950c85f2868be4673f9fc7c60afc28ecf5d7c2a621e -->

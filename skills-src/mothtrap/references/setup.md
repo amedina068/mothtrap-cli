@@ -13,6 +13,16 @@ mothtrap --version
 
 The server image has a binary with the same name. Run the client on your computer or in CI, not in the server container. In the server image, the client exits 2.
 
+## The device login
+
+On server v0.8.0 or later, `mothtrap auth login --url <URL>` in a terminal starts the device login. The CLI shows a code and the approval page on stderr, and opens the page in a browser. A person logs in to the dashboard, makes sure that the page shows the same code, and approves the login. Then the CLI stores the token.
+
+- The token name is `mothtrap-cli on <host name>`. `--name` gives another name.
+- The token gets each product ability. `--abilities issues:read,issues:write` gives fewer abilities.
+- The CLI does not open a browser with `--no-browser`, in CI, over SSH, or on Linux with no display.
+- With no terminal, `auth login` does not start the device login. `--device` starts it. The code and the page go to stderr, in JSON mode as one line with `"event": "device_code"`.
+- An agent does not run the device login. A person must approve it, and the command waits up to 10 minutes.
+
 ## The API token
 
 A person creates an API token on the dashboard page **API tokens**, at `<url>/settings/tokens`. Server v0.7.0 and later have this page. The token has abilities. Each command needs one ability:
@@ -33,6 +43,9 @@ A token with only the `instance_admin` ability cannot use the REST API. `auth lo
 - The server rejects the token: the CLI stores nothing. Exit 11. `next` is the URL of the token page.
 - The server is older than v0.7.0: the CLI stores nothing. Exit 33. On such a server, use `MOTHTRAP_URL` and `MOTHTRAP_TOKEN`.
 - No token and no terminal, or `--no-input`: exit 15. `next` is the URL of the token page. Show it to the user.
+- A person denies the device login: exit 11. The CLI stores nothing.
+- The device code expires, or the server does not accept it: exit 15. `next` is the command that starts a new login.
+- `--device` on a server older than v0.8.0: exit 33. `next` is the URL of the token page.
 - `auth login` does not take `--token`.
 
 The user config file holds one URL and one token. A login to another URL replaces both. `auth logout` removes the token of the active URL. If `MOTHTRAP_TOKEN` is set, the CLI continues to use that token after a logout.
