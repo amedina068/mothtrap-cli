@@ -23,6 +23,7 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 - `src/client.rs`: the HTTP client: the token, the retry on `429` and the cursor pages.
 - `src/skills/`: the embedded skills (`include_dir!` of `skills/`), the marker, and the agent folders of `skills install`.
 - `skills-src/<name>/body.md`: the hand-written part of each skill. A person edits these files.
+- `skills-src/<name>/references/<file>.md`: the hand-written reference files of a skill. The generator copies them with the marker line.
 - `skills/`: the generated skills. `cargo xtask skills` writes them. Do not edit them by hand. `npx skills add amedina068/mothtrap-cli` reads this folder.
 - `xtask/`: `cargo xtask skills` (the generator) and `cargo xtask skills --check` (the skill checks of CI).
 - `tests/`: the tests that run the real binary. `tests/e2e.rs` runs the binary against the real server image. `cargo test` skips it.
@@ -52,6 +53,8 @@ A test fails when a clap command has no `META` entry, or when an entry has no cl
 The skill text has two sources. A person writes `skills-src/<name>/body.md`. The command registry gives the tables and the reference files.
 
 - A template line can hold `<!-- generated:exit-codes -->`, `<!-- generated:global-flags -->` or `<!-- generated:commands NAME [GROUP...] -->`. The last one also writes `references/NAME.md`.
+- A hand-written reference file can hold `{{version}}` and the first two markers, but not a `commands` marker. Its name must not be the name of a generated reference file.
+- Keep each `SKILL.md` under 200 lines. Put the core workflow and the safety rules in `SKILL.md`, and the details in reference files.
 - After a change to a template, to a `META` entry or to a clap help text, run `cargo xtask skills`. Commit the changed `skills/` files.
 - Each skill file ends with a marker line: `<!-- mothtrap-cli-version: <version> sha256: <hash> -->`. The hash covers the text before the marker. `skills install` replaces and `skills uninstall` removes only a file with an intact marker.
 - A version bump changes each marker. Run `cargo xtask skills` in the version bump commit.

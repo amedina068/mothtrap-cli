@@ -1,6 +1,6 @@
 ---
 name: mothtrap-release
-description: Upload source maps and record deploys to Mothtrap from CI. Use for GitHub Actions or GitLab CI release steps, Vite hidden source maps, or a missing stack trace after minification.
+description: Sends release data to Mothtrap from CI. Uploads the JavaScript source maps of a release and records each deploy with its commit. Use for a release or deploy step in GitHub Actions, GitLab CI or another CI, for Vite or webpack hidden source maps, for a minified stack trace with no original lines, or for the mothtrap sourcemaps and mothtrap deploys commands.
 metadata:
   author: mothtrap
   mothtrap-cli-version: 0.1.0
@@ -8,93 +8,137 @@ metadata:
 
 # Mothtrap releases from CI
 
-Use these steps to send the source maps of a release from CI, then record the deploy. With the source maps, Mothtrap shows the original file and line of each frame of a minified stack trace. With the deploy, Mothtrap knows when each release went live and which commit it holds. The `mothtrap` skill has the login, the settings, the envelope and the exit codes.
+Use this workflow in a CI job. It sends the source maps of a release, then records the deploy.
+
+- With the source maps, Mothtrap shows the original file and line of each frame of a minified stack trace.
+- With the deploy, Mothtrap knows when each release went live in each environment, and which commit it holds.
+
+The `mothtrap` skill has the login, the settings, the envelope and the exit codes.
 
 ## Rules
 
-- CI needs a token with the `releases:write` ability. Keep it in the CI secret `MOTHTRAP_TOKEN`.
+- CI needs a token with the `releases:write` ability. Keep it in the CI secret `MOTHTRAP_TOKEN`. Never write the token in a file.
+- Set `MOTHTRAP_URL`, `MOTHTRAP_TOKEN` and `MOTHTRAP_PROJECT` in the env of the job. Do not run `auth login` in CI.
 - Use the commit SHA as the release name. The SDK of the app must send the same release name.
-- Upload the source maps before the new release gets traffic.
-- Do not serve the source maps from the web server. Build hidden source maps, then remove them after the upload.
+- Upload the source maps before you deploy the files. Then `--delete-after` removes the maps, and the web server does not serve them.
+- `deploys new` needs Mothtrap server v0.7.0 or later. An older server exits 33. Then tell the user the minimum server version.
 
-## Upload source maps
+## The workflow
 
-1. Build with hidden source maps. In Vite, set `build.sourcemap` to `"hidden"`.
+1. Name the release. In GitHub Actions, `$GITHUB_SHA` is the commit SHA. In another CI, use `$(git rev-parse HEAD)`. The upload and the deploy create the release in Mothtrap if it does not exist.
 
-2. Check the maps on this computer. A dry run sends nothing.
+2. Give the same release name to the `release` option of the SDK in the app. For a Vite app, set `VITE_MOTHTRAP_RELEASE` at build time, and pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the SDK. Use one form of the SHA everywhere, the full SHA or the short SHA.
+
+3. Build with hidden source maps. A hidden map has no `sourceMappingURL` comment in the JS file.
+
+   - Vite: set `build.sourcemap` to `'hidden'` in `vite.config.ts`.
+   - webpack: set `devtool` to `'hidden-source-map'` in `webpack.config.js`.
+
+   [references/bundlers.md](references/bundlers.md) has the config files, the other bundlers and the `--url-prefix` rules.
+
+4. Check the maps on this computer. A dry run sends nothing, deletes nothing and needs no token.
 
    ```sh
    mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --dry-run
    ```
 
-3. Upload the maps. `--delete-after` removes each local map after the server accepts its group.
+   If the dry run exits 20, read `errors`. Each bad map has one item. Fix the build, then run the dry run again.
+
+5. Upload the maps. `--delete-after` deletes each `.map` file after the server stores its group. The JS files stay.
 
    ```sh
    mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --delete-after
    ```
 
-The CLI sends the maps in groups of 20 files and 48 MiB. The default `--url-prefix` is `~/`, the root of each host.
+   The CLI sends the maps in groups of 20 files and 48 MiB. The name of each map is `--url-prefix` and its path under the folder. The default prefix `~/` matches the root of each host.
 
-## GitHub Actions
+6. Deploy the app with your own deploy step.
 
-```yaml
-- name: Upload the source maps to Mothtrap
-  env:
-    MOTHTRAP_URL: https://errors.example.com
-    MOTHTRAP_TOKEN: ${{ secrets.MOTHTRAP_TOKEN }}
-    MOTHTRAP_PROJECT: shop
-  run: mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --delete-after
-
-# The deploy step of the app comes here.
-
-- name: Record the deploy in Mothtrap
-  env:
-    MOTHTRAP_URL: https://errors.example.com
-    MOTHTRAP_TOKEN: ${{ secrets.MOTHTRAP_TOKEN }}
-    MOTHTRAP_PROJECT: shop
-  run: mothtrap deploys new --release "$GITHUB_SHA" --env production
-```
-
-## Check the release
-
-```sh
-mothtrap releases list --limit 5
-mothtrap sourcemaps list --release "$GITHUB_SHA"
-```
-
-## Record the deploy
-
-Record the deploy after the new release is live. The deploy needs Mothtrap server v0.7.0 or later. An older server exits 33.
-
-1. Look at the request first. A dry run sends nothing and needs no token.
-
-   ```sh
-   mothtrap deploys new --release "$GITHUB_SHA" --env production --dry-run
-   ```
-
-2. Record the deploy.
+7. Record the deploy after the new release is live.
 
    ```sh
    mothtrap deploys new --release "$GITHUB_SHA" --env production
    ```
 
-3. If the command fails with exit 30, 31 or 32, read `data.client_id` of the envelope. Run the command again with this id. The same id records no second deploy.
+   The CLI finds the commit and the repository in this order:
+
+   1. The flags `--commit` and `--repository`. A flag always wins.
+   2. The CI env: `GITHUB_SHA` and `GITHUB_REPOSITORY`, `CI_COMMIT_SHA` and `CI_PROJECT_PATH`, `BITBUCKET_COMMIT` and `BITBUCKET_REPO_FULL_NAME`, `CIRCLE_SHA1`.
+   3. git: `git rev-parse HEAD`, and `owner/name` from the URL of the `origin` remote.
+
+   `data.sources` tells where each value came from. With no git and no CI env, the deploy has no commit. A repository that is not `owner/name`, for example a GitLab subgroup, gives a warning, and the CLI sends no repository.
+
+8. If `deploys new` exits 30, 31 or 32, retry with the same id. Read the id in `data.client_id` of the envelope. The same id records no second deploy.
 
    ```sh
-   mothtrap deploys new --release "$GITHUB_SHA" --env production --id "$DEPLOY_ID"
+   mothtrap deploys new --release "$GITHUB_SHA" --env production --id 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f
    ```
 
-   You can also make the id before the first try, for example with `DEPLOY_ID=$(uuidgen)`.
+   A replay with the same id gives `created: false` and exit 0. To retry in a script, make the id before the first try:
 
-The CLI finds the commit and the repository in this order:
+   ```sh
+   DEPLOY_ID=$(uuidgen)
+   mothtrap deploys new --release "$GITHUB_SHA" --env production --id "$DEPLOY_ID" \
+     || mothtrap deploys new --release "$GITHUB_SHA" --env production --id "$DEPLOY_ID"
+   ```
 
-1. The flags `--commit` and `--repository`. A flag always wins.
-2. The CI env: `GITHUB_SHA` and `GITHUB_REPOSITORY`, `CI_COMMIT_SHA` and `CI_PROJECT_PATH`, `BITBUCKET_COMMIT` and `BITBUCKET_REPO_FULL_NAME`, `CIRCLE_SHA1`.
-3. git: `git rev-parse HEAD`, and `owner/name` from the URL of the `origin` remote.
+9. Check the release:
 
-With no git and no CI env, the deploy has no commit. A repository that is not `owner/name`, for example a GitLab subgroup, gives a warning, and the CLI sends no repository.
+   ```sh
+   mothtrap releases list --limit 5 --fields version,events,new_issues,last_deploy
+   mothtrap sourcemaps list --release "$GITHUB_SHA" --fields name,size
+   ```
 
-The server creates the release if it does not exist. A replay with the same id gives `created: false` and exit 0. An unknown project exits 21.
+To see the request of a deploy before you send it, add `--dry-run`. It sends nothing and needs no URL and no token.
+
+## GitHub Actions job
+
+This job builds a Vite app, uploads the maps, deploys the app and records the deploy. Replace the URL, the project and the deploy step.
+
+```yaml
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      MOTHTRAP_URL: https://errors.example.com
+      MOTHTRAP_TOKEN: ${{ secrets.MOTHTRAP_TOKEN }}
+      MOTHTRAP_PROJECT: shop
+      VITE_MOTHTRAP_RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the Mothtrap CLI
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.1.0/mothtrap-cli-installer.sh | sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          npm ci
+          npm run build
+      - name: Check the source maps
+        run: |
+          mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --dry-run
+      - name: Upload the source maps
+        run: |
+          mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --delete-after
+      - name: Deploy the app
+        run: ./scripts/deploy.sh
+      - name: Record the deploy
+        run: |
+          mothtrap deploys new --release "$GITHUB_SHA" --env production \
+            --name "$GITHUB_WORKFLOW #$GITHUB_RUN_NUMBER" \
+            --deploy-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+```
+
+[references/ci.md](references/ci.md) has a GitLab CI job, the exit codes of each step and the fixes.
 
 ## Commands
 
@@ -116,4 +160,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap deploys new` | Record a deploy of a release to an environment. A retry with the same --id records no second deploy. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/deploys.md](references/deploys.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: 492ed844361014899499818889ef1966cb92d8b6d553ab5a409ae60c2aa2fb16 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 7ae2ac98de9d733a3f81fd95e6ff5980a9a99927e73175b360c797bfb6a23449 -->
