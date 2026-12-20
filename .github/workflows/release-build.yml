@@ -95,7 +95,8 @@ jobs:
           archive_bytes=$(stat -c %s "$archive")
           hyperfine --shell=none --warmup 20 --runs 200 \
             --export-json "$RUNNER_TEMP/start.json" "$bin --version"
-          ms() { jq -r ".results[0].$1 * 1000 * 100 | round / 100" "$RUNNER_TEMP/start.json"; }
+          # hyperfine 2 puts the wall time in summary.time_wall_clock, in seconds.
+          ms() { jq -r ".results[0].summary.time_wall_clock.$1 * 1000 * 100 | round / 100" "$RUNNER_TEMP/start.json"; }
           mib() { awk -v b="$1" 'BEGIN { printf "%.2f", b / 1048576 }'; }
           {
             echo "### Release binary: $TARGET"
