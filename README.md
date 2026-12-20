@@ -465,7 +465,7 @@ Some features of the CLI use a later server version when the server has it:
 
 A pre-release of a server version has the features of that version. For example, `0.8.0-beta.1` counts as v0.8.0.
 
-CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.7.0`, the first server version that has every route that the CLI uses.
+CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.8.0`. It has the device login, the short ids and slugs in paths, and the assign by email that CLI 0.2 uses.
 
 The e2e tests pull the image of that tag by the digest in [`.server-digest`](.server-digest). Thus a new push to the same tag does not change the tests.
 
