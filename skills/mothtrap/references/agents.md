@@ -1,6 +1,6 @@
 # Commands: `mothtrap skills`, `mothtrap mcp`
 
-The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.2.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap skills list
 
@@ -147,4 +147,4 @@ mothtrap mcp connect --client claude
 mothtrap mcp connect --client cursor --write
 mothtrap mcp connect --client all --write
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: d7db7528de783eb7a9c05d42adef5490cb95f1c93184be61b2b599182b470850 -->
+<!-- mothtrap-cli-version: 0.2.0 sha256: 64d2f00b86f30185d9b8fcd6e517a60556e3e99505f58937d70e67bcc8b60b16 -->

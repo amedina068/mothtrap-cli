@@ -4,7 +4,7 @@
 
 ## Status
 
-The current release is [v0.1.0](https://github.com/amedina068/mothtrap-cli/releases/tag/v0.1.0). It needs Mothtrap server v0.7.0 or later. [docs/PLAN.md](docs/PLAN.md) is the plan of v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
+The current release is [v0.2.0](https://github.com/amedina068/mothtrap-cli/releases/tag/v0.2.0). It needs Mothtrap server v0.7.0 or later. The device login, the slugs and short ids in paths and the assign by email need server v0.8.0. [docs/PLAN.md](docs/PLAN.md) is the plan of v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
 
 ## Install
 
@@ -451,6 +451,7 @@ Each CLI version needs a Mothtrap server of a minimum version.
 | CLI version | Server version |
 |---|---|
 | 0.1.x | v0.7.0 or later |
+| 0.2.x | v0.7.0 or later. The features in the next table need v0.8.0. |
 
 If the server is older, a command that needs a new route stops with exit code 33. The error gives the minimum server version. `mothtrap doctor` shows the version of the server.
 

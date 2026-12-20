@@ -1,13 +1,13 @@
 # CI jobs and failures
 
-The facts of mothtrap-cli 0.1.0 for the CI job of the release workflow: a GitLab CI job, the install of the CLI, and the exit codes of each step.
+The facts of mothtrap-cli 0.2.0 for the CI job of the release workflow: a GitLab CI job, the install of the CLI, and the exit codes of each step.
 
 ## Install the CLI in CI
 
 The shell installer puts the binary in `~/.cargo/bin`. Pin the version, so that the CLI and its skills do not change between runs.
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.1.0/mothtrap-cli-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.2.0/mothtrap-cli-installer.sh | sh
 export PATH="$HOME/.cargo/bin:$PATH"
 mothtrap --version
 ```
@@ -28,7 +28,7 @@ release:
     VITE_MOTHTRAP_RELEASE: $CI_COMMIT_SHA
   script:
     - |
-      curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.1.0/mothtrap-cli-installer.sh | sh
+      curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.2.0/mothtrap-cli-installer.sh | sh
       export PATH="$HOME/.cargo/bin:$PATH"
       npm ci
       npm run build
@@ -68,4 +68,4 @@ mothtrap deploys new --release "$(git rev-parse HEAD)" --env staging --commit "$
 | Each step | 30, 31, 32 | A server error, a network error, or a rate limit after 3 tries. | Retry one time. For `deploys new`, retry with `--id` and `data.client_id`. |
 
 A failed group of `sourcemaps upload` keeps its maps on the disk. After a `422` or a `413`, the next groups go on. After another error, they stop and get `status: not_sent`. To retry, run the same command again. The server replaces a map with the same name.
-<!-- mothtrap-cli-version: 0.1.0 sha256: 10e5aa368dad666bf2780c9caaee61cd2289304f3666907fe4cab28f64850925 -->
+<!-- mothtrap-cli-version: 0.2.0 sha256: d44662d2cb07ab54d3f1792d6bd4451a7e4bfe9a62a59422badf451d25d81a96 -->
