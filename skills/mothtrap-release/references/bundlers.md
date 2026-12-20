@@ -43,7 +43,17 @@ Give the release name to the SDK at build time:
 VITE_MOTHTRAP_RELEASE="$GITHUB_SHA" npm run build
 ```
 
-Then pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the `release` option of the SDK.
+Then pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the `release` option of the SDK. For example, the Vue SDK `@mothtrap/vue`:
+
+```js
+app.use(createMothtrap({
+  url: import.meta.env.VITE_MOTHTRAP_URL,
+  key: import.meta.env.VITE_MOTHTRAP_BROWSER_KEY,
+  release: import.meta.env.VITE_MOTHTRAP_RELEASE,
+}))
+```
+
+If the app is not at the site root, Vite `base` is the URL path of the app. Put it in `--url-prefix`, for example `--url-prefix '~/shop/'` for `base: '/shop/'`.
 
 ## webpack
 
@@ -93,4 +103,4 @@ The CLI checks each map with the parser of the server before the upload. If one 
 - If a map has a `debugId`, it must be a UUID.
 - A map larger than 48 MiB stops the command with exit 20.
 - A `413` exits 20 with the code `request_too_large`. A web server or a proxy in front of Mothtrap has a body limit under 50 MiB. Ask the user to set the limit to 50 MiB, for example `client_max_body_size 50m;` in nginx.
-<!-- mothtrap-cli-version: 0.1.0 sha256: 177fb834f6bc59fcd760d1067de2c8196800b76627df8c5946887ab66fe59bec -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 70b8f413743399977761139edc71957016a8e1ce327cfbe3e63dffc4b572ab38 -->

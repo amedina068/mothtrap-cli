@@ -43,7 +43,17 @@ Give the release name to the SDK at build time:
 VITE_MOTHTRAP_RELEASE="$GITHUB_SHA" npm run build
 ```
 
-Then pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the `release` option of the SDK.
+Then pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the `release` option of the SDK. For example, the Vue SDK `@mothtrap/vue`:
+
+```js
+app.use(createMothtrap({
+  url: import.meta.env.VITE_MOTHTRAP_URL,
+  key: import.meta.env.VITE_MOTHTRAP_BROWSER_KEY,
+  release: import.meta.env.VITE_MOTHTRAP_RELEASE,
+}))
+```
+
+If the app is not at the site root, Vite `base` is the URL path of the app. Put it in `--url-prefix`, for example `--url-prefix '~/shop/'` for `base: '/shop/'`.
 
 ## webpack
 

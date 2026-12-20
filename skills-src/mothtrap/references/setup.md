@@ -2,6 +2,17 @@
 
 The facts of mothtrap-cli {{version}} for the login, the settings, `doctor`, the agent skills and the MCP clients. The `SKILL.md` of the `mothtrap` skill has the setup steps.
 
+## Install the CLI
+
+Each release has a shell installer, a PowerShell installer and a Homebrew formula. The installers put the binary in `~/.cargo/bin`.
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v{{version}}/mothtrap-cli-installer.sh | sh
+mothtrap --version
+```
+
+The server image has a binary with the same name. Run the client on your computer or in CI, not in the server container. In the server image, the client exits 2.
+
 ## The API token
 
 A person creates an API token on the dashboard page **API tokens**, at `<url>/settings/tokens`. Server v0.7.0 and later have this page. The token has abilities. Each command needs one ability:
@@ -38,7 +49,7 @@ The user config file holds one URL and one token. A login to another URL replace
 
 The user config file is `~/.config/mothtrap/config.toml`, or `$XDG_CONFIG_HOME/mothtrap/config.toml`. On Windows it is `%APPDATA%\mothtrap\config.toml`. The token of this file goes only to the URL of this file.
 
-A value of digits only is a project id. Another value is a slug. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`.
+A value of digits only is a project id. Another value is a slug. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. Ask the user which project to use, then give its id.
 
 ## The checks of `doctor`
 
@@ -58,7 +69,7 @@ Each check has a `status`: `ok`, `warn`, `fail` or `skip`. A warning or a failur
 | `git` | The current folder is in a git repository. |
 | `skills` | The agent skills of this version are installed. |
 
-`mothtrap doctor` is not the `doctor` of the server. `mothtrap doctor --fix` is a server command.
+`mothtrap doctor` is not the `doctor` of the server. It has no `--fix` flag.
 
 ## The agent skills
 

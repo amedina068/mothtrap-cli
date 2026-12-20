@@ -63,7 +63,7 @@ The `mothtrap` skill has the login, the settings, the envelope and the exit code
    The CLI finds the commit and the repository in this order:
 
    1. The flags `--commit` and `--repository`. A flag always wins.
-   2. The CI env: `GITHUB_SHA` and `GITHUB_REPOSITORY`, `CI_COMMIT_SHA` and `CI_PROJECT_PATH`, `BITBUCKET_COMMIT` and `BITBUCKET_REPO_FULL_NAME`, `CIRCLE_SHA1`.
+   2. The CI env: `GITHUB_SHA` and `GITHUB_REPOSITORY`, `CI_COMMIT_SHA` and `CI_PROJECT_PATH`, `BITBUCKET_COMMIT` and `BITBUCKET_REPO_FULL_NAME`, `CIRCLE_SHA1` and `CIRCLE_PROJECT_USERNAME` with `CIRCLE_PROJECT_REPONAME`.
    3. git: `git rev-parse HEAD`, and `owner/name` from the URL of the `origin` remote.
 
    `data.sources` tells where each value came from. With no git and no CI env, the deploy has no commit. A repository that is not `owner/name`, for example a GitLab subgroup, gives a warning, and the CLI sends no repository.
@@ -74,7 +74,9 @@ The `mothtrap` skill has the login, the settings, the envelope and the exit code
    mothtrap deploys new --release "$GITHUB_SHA" --env production --id 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f
    ```
 
-   A replay with the same id gives `created: false` and exit 0. To retry in a script, make the id before the first try:
+   A replay with the same id gives `created: false` and exit 0. If the retry exits 31 again, check `MOTHTRAP_URL` and the proxy. The CLI writes the id in the job log too.
+
+   A re-run of a failed GitHub job runs all its steps again, with the build and the app deploy. To retry only the deploy record, run the command above with the id from the log. To retry in the same step, make the id before the first try:
 
    ```sh
    DEPLOY_ID=$(uuidgen)
@@ -133,8 +135,10 @@ jobs:
         run: ./scripts/deploy.sh
       - name: Record the deploy
         run: |
-          mothtrap deploys new --release "$GITHUB_SHA" --env production \
-            --name "$GITHUB_WORKFLOW #$GITHUB_RUN_NUMBER" \
+          DEPLOY_ID=$(uuidgen)
+          mothtrap deploys new --release "$GITHUB_SHA" --env production --id "$DEPLOY_ID" \
+            --deploy-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            || mothtrap deploys new --release "$GITHUB_SHA" --env production --id "$DEPLOY_ID" \
             --deploy-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 ```
 

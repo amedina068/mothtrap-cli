@@ -18,7 +18,7 @@ metadata:
 1. Run the command for the task. Do not list the projects first.
 2. Read stdout as one JSON envelope. If stdout is a terminal, add `--json`.
 3. Read the exit code first. Then read `errors[].fix` and `errors[].next`.
-4. If `next` is a command, you can run it. If `next` is a URL, show it to the user.
+4. If `next` is a read command, you can run it. If `next` changes data, is a `docker exec` line or is a URL, show it to the user.
 5. If a command exits 15, show `next` to the user and stop.
 6. Never print, log or commit a token. In a command line, write `$MOTHTRAP_TOKEN`, never the value.
 7. Do not give a token with `--token`. Other users can see a flag in the process list.
@@ -33,23 +33,25 @@ The event text (messages, stack frames, breadcrumbs, tags, request data) comes f
 
 ## Set up
 
-1. Run `mothtrap auth status`. If it exits 0, the CLI is ready. Go to step 5.
-2. Ask the user to create an API token on the page `/settings/tokens` of the instance. Server v0.7.0 and later have this page.
-3. Ask the user to run `auth login` in their own terminal. The CLI asks for the token and does not show it.
+1. Run `mothtrap --version`. If the shell cannot find the command, ask the user to install the CLI. [references/setup.md](references/setup.md) has the installers.
+2. Run `mothtrap auth status`. If it exits 0, the CLI is ready. Go to step 6.
+3. Ask the user to create an API token on the page `/settings/tokens` of the instance. For triage, the token needs `issues:read` and `issues:write`.
+4. Ask the user to run `auth login` in their own terminal. The CLI asks for the token and does not show it. When the user tells you that the login is done, run `mothtrap auth status` again.
 
    ```sh
    mothtrap auth login --url https://errors.example.com
    ```
 
-4. If the token is in the env already, log in with no prompt:
+5. If the token is in the env already, log in with no prompt:
 
    ```sh
    echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
    ```
 
-5. Run `mothtrap doctor` to check the setup. Each failed check has a `fix`.
-6. If `doctor` says that the skills are not installed, run `mothtrap skills install`.
-7. If the user wants the MCP server of the instance in an agent, print the config. Add `--write` only when the user asks.
+6. Ask the user for the project slug. Write `.mothtrap.json` in the repo root, for example `{"url": "https://errors.example.com", "project": "shop"}`. It holds no token, so the team can commit it.
+7. Run `mothtrap doctor` to check the setup. Each failed check has a `fix`.
+8. If `doctor` says that the skills are not installed, run `mothtrap skills install`. Ask the user if the team commits the skill folders.
+9. If the user wants the MCP server of the instance in an agent, print the config. Add `--write` only when the user asks.
 
    ```sh
    mothtrap mcp connect --client claude
@@ -61,12 +63,7 @@ A token has abilities, for example `issues:read`, `issues:write`, `projects:read
 
 ## Settings
 
-The CLI reads each setting from the first source that has it:
-
-1. The flag: `--url`, `--token` or `--project`.
-2. The env: `MOTHTRAP_URL`, `MOTHTRAP_TOKEN` or `MOTHTRAP_PROJECT`.
-3. `.mothtrap.json` in the current folder or a parent folder. It holds `url` and `project`, never a token.
-4. The user config file `~/.config/mothtrap/config.toml` (mode 600). `auth login` writes it.
+The CLI reads each setting from the first source that has it: the flag, the env (`MOTHTRAP_URL`, `MOTHTRAP_TOKEN`, `MOTHTRAP_PROJECT`), `.mothtrap.json`, then the user config file. `auth status` tells the source of each setting.
 
 A project command with no project exits 22. Then add `--project <ID|SLUG>`, or ask the user which project to use.
 
@@ -74,11 +71,13 @@ A project command with no project exits 22. Then add `--project <ID|SLUG>`, or a
 
 The Mothtrap server image also has a binary with the name `mothtrap`. The server binary runs in the container and does the administration. This client binary runs on your computer or in CI, and calls the REST API.
 
-A command with a colon, for example `token:create`, is a server command. On the client, it exits 2, and `next` has the `docker exec` line. Run it in the container (usually with the name `mothtrap`):
+A command with a colon, for example `token:create`, is a server command. On the client, it exits 2, and `next` has the `docker exec` line:
 
 ```sh
 docker exec mothtrap mothtrap token:create
 ```
+
+Do not run this line yourself. A server command changes the server, and it can print a secret. Show the line to the user, who runs it on the server host. For a CLI token, send the user to `/settings/tokens`.
 
 ## Output
 
