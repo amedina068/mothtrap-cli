@@ -6,10 +6,25 @@ rust-version = "1.99"
 license = "MIT"
 description = "The client CLI of Mothtrap, the self-hosted error tracker"
 repository = "https://github.com/amedina068/mothtrap-cli"
-homepage = "https://github.com/amedina068/mothtrap-cli"
 readme = "README.md"
 keywords = ["mothtrap", "error-tracking", "cli"]
 categories = ["command-line-utilities", "development-tools"]
+# The files of the crate on crates.io. The build needs src/, build.rs and
+# skills/ (`include_dir!`). Cargo also adds Cargo.toml and Cargo.lock. The
+# tests, the docs and the CI files stay in the repo only.
+include = ["/src/", "/skills/", "/build.rs", "/README.md", "/LICENSE"]
+
+# `cargo binstall mothtrap-cli` downloads the dist archive of the GitHub
+# release. Each .tar.xz archive has the folder `mothtrap-cli-<target>`. The
+# Windows .zip archive has the binary at the top.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }{ archive-suffix }"
+bin-dir = "{ name }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "txz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+bin-dir = "{ bin }{ binary-ext }"
 
 [[bin]]
 name = "mothtrap"

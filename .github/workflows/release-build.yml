@@ -7,6 +7,10 @@ name: Release build
 #   of release.yml. It uses musl, ring and cargo-auditable, the same as a
 #   release. It writes the binary size and the start time of
 #   `mothtrap --version` to the job summary. The numbers never fail the job.
+#   Then it makes the npm packages from the archive, the same as
+#   publish.yml, and runs the launcher of the main package.
+# - The crate job runs `cargo publish --dry-run`. It finds a file that the
+#   `include` list of Cargo.toml leaves out of the crate.
 # - The pins job checks that each action is pinned to a full commit SHA.
 on:
   push:
@@ -113,6 +117,42 @@ jobs:
             echo
             echo "hyperfine: 200 runs after 20 warmup runs, with no shell. The plan estimated 5 to 9 MB. This job does not fail on the numbers."
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # The launcher must run the binary and keep its exit code (--smoke).
+      - name: Make the npm packages from the archive
+        run: |
+          node scripts/build-npm-packages.mjs --smoke
+          for dir in target/npm/*/; do
+            npm pack --dry-run "$dir"
+          done
+
+  crate:
+    name: Crate package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml selects the toolchain.
+      - name: Install the toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: crate
+
+      - name: List the files of the crate
+        run: cargo package --locked --list -p mothtrap-cli
+
+      - name: Build the crate as crates.io does
+        run: cargo publish --dry-run --locked -p mothtrap-cli
 
   pins:
     name: Action pins
