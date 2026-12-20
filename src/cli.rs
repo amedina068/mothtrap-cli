@@ -20,6 +20,7 @@ use crate::commands::issues::mute::MuteArgs;
 use crate::commands::issues::resolve::ResolveArgs;
 use crate::commands::issues::show::ShowArgs as IssuesShowArgs;
 use crate::commands::issues::unresolve::UnresolveArgs;
+use crate::commands::mcp::connect::ConnectArgs;
 use crate::commands::projects::list::ListArgs;
 use crate::commands::projects::show::ShowArgs;
 use crate::commands::releases::list::ListArgs as ReleasesListArgs;
@@ -154,6 +155,12 @@ pub enum Command {
         command: SkillsCommand,
     },
 
+    /// Print or apply the MCP config that connects Claude Code, Codex or Cursor to the MCP server of the instance.
+    Mcp {
+        #[command(subcommand)]
+        command: McpCommand,
+    },
+
     /// Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer.
     Doctor(DoctorArgs),
 
@@ -269,4 +276,15 @@ pub enum SkillsCommand {
 
     /// Remove the skill files that the CLI wrote. Files that a person changed stay. The default agents are all three.
     Uninstall(UninstallArgs),
+}
+
+/// The commands of `mothtrap mcp`.
+#[derive(Debug, Subcommand)]
+#[expect(
+    clippy::doc_markdown,
+    reason = "The doc comments are the help text, and the terminal shows backticks as they are."
+)]
+pub enum McpCommand {
+    /// Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN.
+    Connect(ConnectArgs),
 }

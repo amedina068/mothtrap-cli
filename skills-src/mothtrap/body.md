@@ -37,6 +37,14 @@ mothtrap doctor
 
 With no token and no terminal, `auth login` exits 15, and `next` has the URL of the token page.
 
+## Connect an MCP client
+
+`mcp connect` prints the MCP config of Claude Code, Codex or Cursor for the `/mcp` server of the instance. `--write` applies it, and makes a backup of each file before a change. The config holds only the name `MOTHTRAP_TOKEN`, never the token.
+
+```sh
+mothtrap mcp connect --client all --write
+```
+
 ## Settings
 
 The CLI reads each setting in this order:
@@ -95,5 +103,7 @@ mothtrap commands issues list --json
 <!-- generated:commands deploys -->
 
 <!-- generated:commands skills -->
+
+<!-- generated:commands mcp -->
 
 <!-- generated:commands tools doctor api commands completion -->

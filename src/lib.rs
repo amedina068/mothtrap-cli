@@ -17,8 +17,8 @@ pub mod skills;
 use std::process::ExitCode;
 
 use crate::cli::{
-    AuthCommand, Command, DeploysCommand, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand,
-    SkillsCommand, SourcemapsCommand,
+    AuthCommand, Command, DeploysCommand, EventsCommand, GlobalArgs, IssuesCommand, McpCommand, ProjectsCommand,
+    ReleasesCommand, SkillsCommand, SourcemapsCommand,
 };
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
@@ -136,6 +136,12 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
             SkillsCommand::Uninstall(args) => (
                 &commands::skills::uninstall::META,
                 commands::skills::uninstall::run(args),
+            ),
+        },
+        Command::Mcp { command } => match command {
+            McpCommand::Connect(args) => (
+                &commands::mcp::connect::META,
+                commands::mcp::connect::run(args, &context),
             ),
         },
         Command::Doctor(args) => (&commands::doctor::META, block_on(commands::doctor::run(args, &context))),

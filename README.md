@@ -35,6 +35,7 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | `mothtrap skills install` | Write the skills to the agent folders of the project. Add `--global` for the home folder, `--agent` to choose the folders, `--dry-run` to see the files first, and `--force` to replace the files that a person changed. |
 | `mothtrap skills status` | Compare the installed skills with this version, in each agent folder of the project and of the home folder. |
 | `mothtrap skills uninstall` | Remove the skill files that the CLI wrote. The files that a person changed stay. |
+| `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance. Add `--write` to apply it. The token stays in `MOTHTRAP_TOKEN`. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -314,6 +315,39 @@ The hash is the SHA-256 of the text before the marker. The marker tells which fi
 
 The repo also has the generated skills in [`skills/`](skills/), so `npx skills add amedina068/mothtrap-cli` works with no CLI. `cargo xtask skills` writes this folder from `skills-src/` and the command registry.
 
+### MCP clients
+
+The instance serves an MCP server at `/mcp`. The MCP client sends the API token as a Bearer token. `mcp connect` prints the config that connects a client to this server. It uses the URL of the CLI and calls no server. With no URL, it exits 10.
+
+```sh
+mothtrap mcp connect --client claude
+mothtrap mcp connect --client codex
+mothtrap mcp connect --client cursor --write
+mothtrap mcp connect --client all --write
+```
+
+`--client` is `claude` (the default), `codex`, `cursor`, `json` or `all`. `json` prints a generic `mcpServers` object for other clients. `all` prints the lines of `claude`, `codex` and `cursor`. The lines are equal to the output of the server command `docker exec mothtrap mothtrap mcp:connect --client=<client>`.
+
+`--write` applies the config:
+
+| Client | Change |
+|---|---|
+| `claude` | The CLI runs `claude mcp add --transport http mothtrap <url>/mcp --header "Authorization: Bearer ${MOTHTRAP_TOKEN}"`. No shell runs it, so Claude Code gets the text `${MOTHTRAP_TOKEN}`. If `claude mcp get mothtrap` finds the server, the CLI changes nothing. |
+| `codex` | The CLI sets the table `[mcp_servers.mothtrap]` in `~/.codex/config.toml` to `url` and `bearer_token_env_var = "MOTHTRAP_TOKEN"`. |
+| `cursor` | The CLI sets `mcpServers.mothtrap` in `~/.cursor/mcp.json` to `url` and the header `Authorization: Bearer ${env:MOTHTRAP_TOKEN}`. |
+
+The rules of `--write`:
+
+- No config holds the token. Each config holds only the name `MOTHTRAP_TOKEN`. Set `MOTHTRAP_TOKEN` in the env of the agent.
+- The other entries of a file stay. The comments of `config.toml` stay too.
+- Before a change to a file, the CLI copies the file to `<file>.bak.<unix seconds>`. Then it writes a temp file and renames it.
+- A second run changes nothing and makes no backup.
+- If the CLI cannot parse a file, the file does not change, and the command exits 40.
+- If the `claude` command is not on PATH, the command exits 40. `next` has the `claude mcp add` line with the header in single quotes, so the shell does not put the token into the line.
+- `--write` does not take `--client json`. That gives exit 2.
+
+`data` is `{client, lines, written}`. `lines` holds the printed lines. Each item of `written` is `{client, target, change, backup}`. `change` is `added`, `created`, `updated` or `unchanged`.
+
 ### Global flags
 
 | Flag | Purpose |
@@ -370,7 +404,6 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 
 | Group | Commands | Purpose |
 |---|---|---|
-| `mcp` | `connect` | Print or write the MCP config for Claude Code, Codex and Cursor. |
 | `api` | | Call any `/api/v1` route with the stored token. |
 | `commands` | | Describe each command as JSON. |
 | `completion` | | Print the shell completions. |

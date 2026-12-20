@@ -11,6 +11,7 @@ pub mod describe;
 pub mod doctor;
 pub mod events;
 pub mod issues;
+pub mod mcp;
 pub mod me;
 pub mod projects;
 pub mod releases;

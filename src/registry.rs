@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::cli::Cli;
 use crate::commands::{
-    api, auth, completion, deploys, describe, doctor, events, issues, projects, releases, skills, sourcemaps,
+    api, auth, completion, deploys, describe, doctor, events, issues, mcp, projects, releases, skills, sourcemaps,
 };
 use crate::error::Kind;
 
@@ -79,6 +79,7 @@ pub const REGISTRY: &[&Meta] = &[
     &skills::install::META,
     &skills::status::META,
     &skills::uninstall::META,
+    &mcp::connect::META,
     &doctor::META,
     &api::META,
     &describe::META,

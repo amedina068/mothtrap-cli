@@ -1,0 +1,6 @@
+# Set the token first. Create one on https://errors.example.test/settings/tokens, or run docker exec mothtrap mothtrap token:create --name=agent.
+export MOTHTRAP_TOKEN=<token>
+claude mcp add --transport http mothtrap https://errors.example.test/mcp --header "Authorization: Bearer ${MOTHTRAP_TOKEN}"
+
+# The instance-admin server runs over stdio on the server:
+claude mcp add mothtrap-admin -- ssh <host> docker exec -i mothtrap mothtrap mcp:start mothtrap-admin
