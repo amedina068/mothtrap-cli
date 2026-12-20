@@ -120,7 +120,7 @@ mothtrap commands issues list --json
 | 20 | `validation_failed` | Validation failed (422). | Fix the arguments from errors. |
 | 21 | `not_found` | Not found (404). | Check the id. Do not list everything. |
 | 22 | `missing_context` | Missing context: no project found. | Pass --project or write .mothtrap.json. |
-| 23 | `refused` | Refused: a destructive action without --yes and no TTY. | Ask the user, then add --yes. |
+| 23 | `refused` | Refused: a destructive action needs a confirmation. No v0.1 command returns this code. | Ask the user before you run the command again. |
 | 30 | `server_error` | Server error (5xx). | Retry once, then report. |
 | 31 | `network_error` | Network, TLS or timeout failure. | Check --url and the proxy. |
 | 32 | `rate_limited` | Rate limited after the retries. | Wait, then retry. |
@@ -187,4 +187,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap completion` | Print the shell completion script for bash, zsh, fish or PowerShell. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/tools.md](references/tools.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: f48fc467ca50a8014d70ca3295bdae660a560dbc8d75a4f95780a3f39773467c -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 54de3dde61374a7a65060bcad3218ebba48e212a5b1bcf9f8d58822a140cee01 -->

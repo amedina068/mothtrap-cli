@@ -25,10 +25,12 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 - `skills-src/<name>/body.md`: the hand-written part of each skill. A person edits these files.
 - `skills-src/<name>/references/<file>.md`: the hand-written reference files of a skill. The generator copies them with the marker line.
 - `skills/`: the generated skills. `cargo xtask skills` writes them. Do not edit them by hand. `npx skills add amedina068/mothtrap-cli` reads this folder.
-- `xtask/`: `cargo xtask skills` (the generator) and `cargo xtask skills --check` (the skill checks of CI).
+- `xtask/`: `cargo xtask skills` (the generator), `cargo xtask skills --check` (the skill checks of CI) and `cargo xtask eval` (the skill eval).
+- `evals/prompts.toml`: the prompts of the skill eval, with the expected skills and commands.
 - `tests/`: the tests that run the real binary. `tests/e2e.rs` runs the binary against the real server image. `cargo test` skips it.
 - `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
 - `.server-ref`: the server tag that CI tests against.
+- `.server-digest`: the digest of the server image of `.server-ref`. The e2e tests pull the image by this digest.
 
 ## Add a command
 
@@ -43,6 +45,7 @@ The registry is the one source of truth for each command. Clap gives the name pa
 7. Add the dispatch line to `execute` in `src/lib.rs`. Use `META.command()` as the envelope name.
 8. Run `cargo test`. Then accept the new `commands --json` snapshot with `INSTA_UPDATE=always cargo test` and read the diff.
 9. Run `cargo xtask skills` to write the new command into the skill reference files. Commit `skills/`.
+10. Add a row for the command to `COVERAGE` in `tests/e2e.rs`. Run the command in an e2e test, or give the reason for a skip. A test fails when a command has no row.
 
 Do not write an `after_help` with examples in clap. The registry adds the examples of `META` to `--help`. A group command, for example `issues`, gets the first example of each command in the group.
 
@@ -59,6 +62,29 @@ The skill text has two sources. A person writes `skills-src/<name>/body.md`. The
 - Each skill file ends with a marker line: `<!-- mothtrap-cli-version: <version> sha256: <hash> -->`. The hash covers the text before the marker. `skills install` replaces and `skills uninstall` removes only a file with an intact marker.
 - A version bump changes each marker. Run `cargo xtask skills` in the version bump commit.
 
+## Skill eval
+
+`cargo xtask eval` checks that a model uses the skills correctly (section 4.4 of the plan). It sends each prompt of `evals/prompts.toml` with the three `SKILL.md` files to the Anthropic Messages API. The model names the skills that it loads and plans the commands. Code grades the answer:
+
+- Trigger: the answer loads an expected skill. For a negative prompt, it loads no skill.
+- Commands: each `mothtrap` command parses with the parser of `cargo xtask skills --check`. Each expected command matches a planned command.
+
+The eval fails when fewer than 10 of 12 prompts pass, as a share of all the prompts. Today 14 of 16 must pass.
+
+To run the eval on your computer:
+
+```sh
+ANTHROPIC_API_KEY=... cargo xtask eval
+cargo xtask eval --model claude-sonnet-5-5
+```
+
+- The default model is `claude-haiku-5-5`. `--model` or `MOTHTRAP_EVAL_MODEL` selects another model.
+- With no `ANTHROPIC_API_KEY`, the eval checks the prompt file, sends nothing and exits 0.
+- Never print the key, and never write it into a file of the repo.
+- CI runs the eval in `skill-eval.yml`: on a pull request with the label `skill-eval`, and each Monday. A pull request from a fork never runs it.
+- After a change to a skill or to a command, add the label `skill-eval` to the pull request.
+- To add a prompt, add a `[[prompt]]` table to `evals/prompts.toml`. A unit test checks that each expected command parses.
+
 ## Rules
 
 - One slice of the plan is one pull request to `main`.
@@ -72,7 +98,7 @@ The skill text has two sources. A person writes `skills-src/<name>/body.md`. The
 - Add a dependency only when the slice needs it. `cargo machete` fails on an unused dependency.
 - Pin each GitHub Action to a full commit SHA, with the version in a comment.
 - If you change a toolchain version, change it in `rust-toolchain.toml`, `ci.yml`, `audit.yml` and `Cargo.toml` together.
-- If you change `.server-ref`, make a pull request for that change only.
+- If you change `.server-ref`, make a pull request for that change only. Change `.server-digest` in the same pull request. The section "Pin the server image" tells how.
 - Write docs, comments of more than one line, commit messages and pull request text in Simple English (ASD-STE100, pragmatic mode).
 
 ## Checks
@@ -92,6 +118,18 @@ If Docker runs on your computer, also run the e2e tests. They start the server i
 ```sh
 cargo test --test e2e -- --ignored
 ```
+
+Each e2e test starts its own server container, so the tests are independent. The containers and volumes have names that start with `mothtrap-cli-e2e-`. The tests use a free port on 127.0.0.1. They never touch a container or a volume with another name.
+
+### Pin the server image
+
+`.server-ref` is the tag for persons. `.server-digest` is the digest of the multi-platform image of that tag. To get the digest of a new tag, run:
+
+```sh
+docker buildx imagetools inspect ghcr.io/amedina068/mothtrap:0.7.0 --format '{{.Manifest.Digest}}'
+```
+
+Write the result, for example `sha256:6fe9...`, to `.server-digest`. A test makes sure that the file holds one SHA-256 digest.
 
 If `cargo-deny` is installed, run `cargo deny --locked check licenses bans sources`. If `cargo-audit` is installed, run `cargo audit --deny warnings`. CI runs both.
 

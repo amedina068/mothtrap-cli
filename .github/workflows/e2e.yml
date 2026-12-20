@@ -1,8 +1,10 @@
 name: e2e
 
 # The CLI against the real server image (section 7.3 of docs/PLAN.md). The
-# image tag comes from .server-ref. The test starts its own container on a free
-# port of 127.0.0.1 and removes the container and the volume at the end.
+# image tag comes from .server-ref and the digest from .server-digest. Docker
+# uses the digest, so a new push to the tag does not change the test. Each
+# test starts its own container on a free port of 127.0.0.1 and removes the
+# container and the volume at the end.
 
 on:
   push:
@@ -39,8 +41,9 @@ jobs:
           shared-key: e2e
 
       # The pull is a separate step, so the time of the test does not include it.
+      # The test uses the same reference: the tag and the digest.
       - name: Pull the server image
-        run: docker pull "ghcr.io/amedina068/mothtrap:$(sed 's/^v//' .server-ref)"
+        run: docker pull "ghcr.io/amedina068/mothtrap:$(sed 's/^v//' .server-ref)@$(cat .server-digest)"
 
       - name: Run the e2e tests
         run: cargo test --locked --test e2e -- --ignored

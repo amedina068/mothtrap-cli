@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
-description = "The development tasks of mothtrap-cli: the skill generator and the skill checks"
+description = "The development tasks of mothtrap-cli: the skill generator, the skill checks and the skill eval"
 publish = false
 
 [lints]
@@ -19,7 +19,18 @@ mothtrap-cli = { path = ".." }
 # already in Cargo.lock (wiremock uses it). The license is MIT OR Apache-2.0.
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
+# The skill eval: the HTTP client of the Anthropic API, with the TLS choice
+# of the CLI (rustls with ring). The CLI already uses each crate.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt", "time"] }
+# evals/prompts.toml.
+toml = "1"
 
 [dev-dependencies]
 insta = "1.49"
 tempfile = "3.27"
+# The fake Anthropic API of the eval tests.
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+wiremock = "0.6.5"

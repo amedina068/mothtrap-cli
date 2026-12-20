@@ -162,8 +162,8 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
     {
       "code": 23,
       "name": "refused",
-      "meaning": "Refused: a destructive action without --yes and no TTY.",
-      "action": "Ask the user, then add --yes."
+      "meaning": "Refused: a destructive action needs a confirmation. No v0.1 command returns this code.",
+      "action": "Ask the user before you run the command again."
     },
     {
       "code": 30,

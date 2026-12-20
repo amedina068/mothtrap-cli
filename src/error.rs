@@ -39,7 +39,8 @@ pub enum Kind {
     NotFound,
     /// 22: no project found.
     MissingContext,
-    /// 23: a destructive action without `--yes` and with no TTY.
+    /// 23: reserved for a destructive action that needs a confirmation. No
+    /// v0.1 command returns it.
     Refused,
     /// 30: a server error (`5xx`).
     Server,
@@ -112,7 +113,7 @@ impl Kind {
             Self::Validation => "Validation failed (422).",
             Self::NotFound => "Not found (404).",
             Self::MissingContext => "Missing context: no project found.",
-            Self::Refused => "Refused: a destructive action without --yes and no TTY.",
+            Self::Refused => "Refused: a destructive action needs a confirmation. No v0.1 command returns this code.",
             Self::Server => "Server error (5xx).",
             Self::Network => "Network, TLS or timeout failure.",
             Self::RateLimited => "Rate limited after the retries.",
@@ -135,7 +136,7 @@ impl Kind {
             Self::Validation => "Fix the arguments from errors.",
             Self::NotFound => "Check the id. Do not list everything.",
             Self::MissingContext => "Pass --project or write .mothtrap.json.",
-            Self::Refused => "Ask the user, then add --yes.",
+            Self::Refused => "Ask the user before you run the command again.",
             Self::Server => "Retry once, then report.",
             Self::Network => "Check --url and the proxy.",
             Self::RateLimited => "Wait, then retry.",

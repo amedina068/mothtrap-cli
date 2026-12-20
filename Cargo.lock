@@ -1976,8 +1976,14 @@ dependencies = [
  "insta",
  "mothtrap-cli",
  "regex",
+ "reqwest",
+ "rustls",
+ "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+ "toml",
+ "wiremock",
 ]
 
 [[package]]

@@ -1,0 +1,63 @@
+name: skill-eval
+
+# The LLM eval of the skills (section 4.4 of docs/PLAN.md). It sends the
+# prompts of evals/prompts.toml to one small model and grades the answers
+# with code. A run costs less than 0.10 USD.
+#
+# - It runs on a pull request with the label skill-eval, each Monday, and on
+#   a manual start.
+# - It needs the secret ANTHROPIC_API_KEY. With no secret, the eval skips
+#   and the job passes with a warning.
+# - It never runs for a pull request from a fork. The workflow uses
+#   pull_request, not pull_request_target, so a fork also gets no secret.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The toolchain of the checks. rust-toolchain.toml has the same version.
+  RUST_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  eval:
+    name: Skill eval
+    # A pull request needs the label and a branch of this repo. A labeled
+    # event of another label starts no run.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'skill-eval') &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.event.action != 'labeled' || github.event.label.name == 'skill-eval'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: skill-eval
+
+      # The repo variable MOTHTRAP_EVAL_MODEL can select another model. When
+      # it is not set, the eval uses its default model.
+      - name: Run the skill eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MOTHTRAP_EVAL_MODEL: ${{ vars.MOTHTRAP_EVAL_MODEL }}
+        run: cargo xtask eval

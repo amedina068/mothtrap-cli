@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::Path;
 
+use clap::ArgMatches;
 use clap::error::ErrorKind;
 use mothtrap_cli::skills::marker;
 use regex::Regex;
@@ -341,8 +342,15 @@ pub fn commands(files: &[File]) -> Vec<String> {
 /// Parses one command with the clap tree of the binary. `--help` stops clap
 /// with an error kind that is not a failure.
 fn parse(words: &[String]) -> Result<(), String> {
+    parse_matches(words).map(|_| ())
+}
+
+/// Parses one command with the clap tree of the binary and gives its
+/// matches. `--help` and `--version` give `None`, because clap stops before
+/// it has matches. The skill eval uses the same parser.
+pub fn parse_matches(words: &[String]) -> Result<Option<ArgMatches>, String> {
     match mothtrap_cli::registry::command().try_get_matches_from(words) {
-        Ok(_) => Ok(()),
+        Ok(matches) => Ok(Some(matches)),
         Err(error)
             if matches!(
                 error.kind(),
@@ -351,7 +359,7 @@ fn parse(words: &[String]) -> Result<(), String> {
                     | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
             ) =>
         {
-            Ok(())
+            Ok(None)
         }
         Err(error) => Err(error.to_string().lines().next().unwrap_or_default().to_owned()),
     }

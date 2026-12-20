@@ -417,6 +417,8 @@ If the server is older, a command that needs a new route stops with exit code 33
 
 CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.7.0`, the first server version that has every route that the CLI uses.
 
+The e2e tests pull the image of that tag by the digest in [`.server-digest`](.server-digest). Thus a new push to the same tag does not change the tests.
+
 ## Two binaries with one name
 
 The Mothtrap server image also has a binary with the name `mothtrap`. The two binaries do different work:

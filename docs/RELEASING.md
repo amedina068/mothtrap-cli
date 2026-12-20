@@ -127,8 +127,10 @@ These tasks are outside the repo. No agent can do them.
 5. Turn on the Homebrew publish job. The section "Turn on the Homebrew publish job" gives the steps.
 6. Turn on the crates.io job. The section "Turn on the crates.io job" gives the steps.
 7. Later (decision D5 of the plan): turn on the npm job. The section "Turn on the npm job" gives the steps.
+8. Add an Anthropic API key to `amedina068/mothtrap-cli` as the Actions secret `ANTHROPIC_API_KEY`. The skill eval (`skill-eval.yml`) uses it. Without it, the eval skips and the job passes with a warning. A run costs less than 0.10 USD.
+9. Create the label `skill-eval` in the repo. Add it to a pull request to run the skill eval on that pull request.
 
-The first release (`v0.1.0-beta.1`) needs only task 1. Tasks 2 to 6 are necessary before `v0.1.0`. Homebrew gets stable versions only. v0.1.0 does not need task 7.
+The first release (`v0.1.0-beta.1`) needs only task 1. Tasks 2 to 6 are necessary before `v0.1.0`. Homebrew gets stable versions only. v0.1.0 does not need task 7. Tasks 8 and 9 are for the skill eval of the checklist (section 8.1 of the plan).
 
 `dist` needs no other secret. The GitHub release and the attestations use the `GITHUB_TOKEN` of the workflow.
 
