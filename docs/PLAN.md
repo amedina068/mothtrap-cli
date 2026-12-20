@@ -146,7 +146,7 @@ Recommendation: **A in v0.1**, B only if users ask. Reason: the instance already
 | 20 | Validation failed (`422`) | Fix the arguments from `errors`. |
 | 21 | Not found (`404`) | Check the id. Do not list everything. |
 | 22 | Missing context (no project found) | Pass `--project` or write `.mothtrap.json`. |
-| 23 | Refused: a destructive action without `--yes` and no TTY | Ask the user, then add `--yes`. |
+| 23 | Refused: a destructive action needs a confirmation. Reserved: no v0.1 command has `--yes` or returns this code. | Ask the user before you run the command again. |
 | 30 | Server error (`5xx`) | Retry once, then report. |
 | 31 | Network, TLS or timeout | Check `--url` and the proxy. |
 | 32 | Rate limited after the retries | Wait, then retry. |

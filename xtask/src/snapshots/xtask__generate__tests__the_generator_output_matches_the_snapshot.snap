@@ -33,13 +33,13 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | 20 | `validation_failed` | Validation failed (422). | Fix the arguments from errors. |
 | 21 | `not_found` | Not found (404). | Check the id. Do not list everything. |
 | 22 | `missing_context` | Missing context: no project found. | Pass --project or write .mothtrap.json. |
-| 23 | `refused` | Refused: a destructive action without --yes and no TTY. | Ask the user, then add --yes. |
+| 23 | `refused` | Refused: a destructive action needs a confirmation. No v0.1 command returns this code. | Ask the user before you run the command again. |
 | 30 | `server_error` | Server error (5xx). | Retry once, then report. |
 | 31 | `network_error` | Network, TLS or timeout failure. | Check --url and the proxy. |
 | 32 | `rate_limited` | Rate limited after the retries. | Wait, then retry. |
 | 33 | `server_too_old` | The server is too old for this command. | Tell the user the minimum server version. |
 | 40 | `file_error` | Local file error. | Check the path in errors. |
-<!-- mothtrap-cli-version: 9.9.9 sha256: c877d1ebfc82dfd4092213bf6f555b9b1d41d03958ae340f134a1c052b74ae0a -->
+<!-- mothtrap-cli-version: 9.9.9 sha256: a6e80c93c53f94b865e615d1a6dcc2208f0fe32021f7576bd4410a960fceba8e -->
 
 ===== demo/references/releases.md =====
 # Commands: `mothtrap releases`
