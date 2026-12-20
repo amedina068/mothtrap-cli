@@ -1,4 +1,4 @@
-# Commands: `mothtrap skills`
+# Commands: `mothtrap skills`, `mothtrap mcp`
 
 The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
@@ -120,4 +120,31 @@ Examples:
 mothtrap skills uninstall
 mothtrap skills uninstall --global --agent claude
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: ecc33a509d3d1c49b1b6fd576b075568f38e45cc068b49711c6c4843243ae234 -->
+
+## mothtrap mcp connect
+
+Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN.
+
+- Usage: `mothtrap mcp connect [OPTIONS]`
+- API route: none. The command runs on this computer only.
+- Token ability: none
+- Changes data: yes
+- Can stop so that a person acts (exit 15): no
+- Exit codes: `0`, `2`, `10`, `40`
+- JSON `data`: `{client, lines[], written[{client, target, change, backup}]}`
+
+Flags:
+
+| Flag | Value | Default | Help |
+|---|---|---|---|
+| `--client CLIENT` | one of `claude`, `codex`, `cursor`, `json`, `all` | `claude` | The MCP client: claude (Claude Code), codex, cursor, json (a generic mcpServers object) or all (claude, codex and cursor). |
+| `--write` | none | off | Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. The files hold only the name MOTHTRAP_TOKEN, never the token. |
+
+Examples:
+
+```sh
+mothtrap mcp connect --client claude
+mothtrap mcp connect --client cursor --write
+mothtrap mcp connect --client all --write
+```
+<!-- mothtrap-cli-version: 0.1.0 sha256: d7db7528de783eb7a9c05d42adef5490cb95f1c93184be61b2b599182b470850 -->

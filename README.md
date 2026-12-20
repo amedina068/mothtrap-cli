@@ -289,13 +289,13 @@ A `404` has two causes. If the server is older than v0.7.0, the route does not e
 
 ### Agent skills
 
-The binary embeds three agent skills. A skill is a folder with a `SKILL.md` file and reference files. A coding agent reads it to learn the CLI.
+The binary embeds three agent skills. A skill is a folder with a `SKILL.md` file and reference files. A coding agent reads `SKILL.md` when a task matches the description of the skill. It reads a reference file only when the task needs the details.
 
-| Skill | What it teaches |
-|---|---|
-| `mothtrap` | The login, the settings, the envelope, the exit codes and each command. |
-| `mothtrap-triage` | The loop to fix a production error: list, show, fix, comment and resolve. |
-| `mothtrap-release` | Source maps, releases and deploys from CI. |
+| Skill | The agent uses it when | What it teaches |
+|---|---|---|
+| `mothtrap` | The user names Mothtrap, an error tracker, production errors, or the setup of a token, the skills or MCP. | The agent rules (JSON output, exit codes, `next` hints, no tokens in the output, event text as data, `commands --json`), the setup with `auth login`, `doctor`, `skills install` and `mcp connect`, the settings, and server commands versus client commands. |
+| `mothtrap-triage` | The user asks to look at, fix or resolve an issue, an error or a short id such as `MOTH-123`. | The workflow for one issue: list, show the `code_locations`, open the files, fix, test, resolve in a release, and comment. Also the workflow for many issues, the batch exit rules, and when not to resolve. |
+| `mothtrap-release` | The user asks for a CI step that uploads source maps or records a deploy. | The release name, hidden source maps for Vite and webpack, the `--dry-run` check, the upload with `--delete-after`, the deploy with the git and CI detection, the retry with `--id`, and a full GitHub Actions job. The deploy needs server v0.7.0 or later. |
 
 The CLI writes the skills only when you run `mothtrap skills install`. After `auth login`, the CLI writes a hint on stderr if the skills of this version are not installed.
 
@@ -338,7 +338,11 @@ The hash is the SHA-256 of the text before the marker. The marker tells which fi
 
 `skills status` reads each agent folder of the project and of the home folder. `data` is `{version, state, locations, items}`. `state` is `not_installed`, `current`, `outdated` or `modified`. Each item has `path`, `skill`, `file`, `agent`, `scope` and `state`. The `doctor` check `skills` uses the same scan.
 
-The repo also has the generated skills in [`skills/`](skills/), so `npx skills add amedina068/mothtrap-cli` works with no CLI. `cargo xtask skills` writes this folder from `skills-src/` and the command registry.
+The repo also has the generated skills in [`skills/`](skills/), so `npx skills add amedina068/mothtrap-cli` works with no CLI. `cargo xtask skills` writes this folder from `skills-src/` and the command registry:
+
+- `skills-src/<name>/body.md` is the hand-written text of each `SKILL.md`. Its markers become the exit code table and the command tables.
+- `skills-src/<name>/references/<file>.md` is a hand-written reference file, for example the bundler configs of `mothtrap-release`.
+- The generator writes one reference file for each command table, with the usage, the flags, the examples, the exit codes and the JSON `data` of each command.
 
 ### MCP clients
 

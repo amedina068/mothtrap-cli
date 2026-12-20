@@ -14,6 +14,12 @@
 //!   generator writes the reference file with the usage, the flags, the
 //!   examples, the exit codes and the JSON `data` of each command.
 //!
+//! A skill can also have hand-written reference files in
+//! `skills-src/<name>/references/<file>.md`. The generator writes each one
+//! to `skills/<name>/references/<file>.md`. Such a file can hold the
+//! `exit-codes` and `global-flags` markers, but not a `commands` marker. Its
+//! name must not be the name of a generated reference file.
+//!
 //! `{{version}}` in a template is the CLI version. Each output file ends
 //! with the marker line of `mothtrap_cli::skills::stamp`.
 
@@ -30,6 +36,8 @@ pub const SOURCE_DIR: &str = "skills-src";
 pub const OUTPUT_DIR: &str = "skills";
 /// The file name of a template.
 const TEMPLATE: &str = "body.md";
+/// The folder of the hand-written reference files of a skill.
+const REFERENCES: &str = "references";
 
 /// One generated file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,9 +80,59 @@ pub fn generate(source: &Path, version: &str) -> Result<Vec<File>, String> {
                 content: stamp(&text, version),
             });
         }
+        for (file, text) in hand_written(&source.join(&name).join(REFERENCES), &registry, version)? {
+            if rendered.references.iter().any(|(generated, _)| *generated == file) {
+                return Err(format!(
+                    "{}: references/{file}.md comes two times. A generated reference file has this name.",
+                    source.join(&name).join(REFERENCES).display()
+                ));
+            }
+            files.push(File {
+                path: format!("{name}/references/{file}.md"),
+                content: stamp(&text, version),
+            });
+        }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
+}
+
+/// The hand-written reference files in `dir`, as their names with no `.md`
+/// and their rendered text. A missing folder has no files.
+fn hand_written(dir: &Path, registry: &Value, version: &str) -> Result<Vec<(String, String)>, String> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let entries = fs::read_dir(dir).map_err(|error| format!("Cannot read {} ({error}).", dir.display()))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("Cannot read {} ({error}).", dir.display()))?;
+        paths.push(entry.path());
+    }
+    paths.sort();
+    let mut out = Vec::new();
+    for path in paths {
+        let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+        let markdown = path.extension().is_some_and(|ext| ext == "md");
+        let valid_name = !stem.is_empty() && stem.chars().all(|c| c.is_ascii_lowercase() || c == '-');
+        if !path.is_file() || !markdown || !valid_name {
+            return Err(format!(
+                "{}: a reference template is a file <name>.md, with a-z and - in the name.",
+                path.display()
+            ));
+        }
+        let template =
+            fs::read_to_string(&path).map_err(|error| format!("Cannot read {} ({error}).", path.display()))?;
+        let rendered = render(&template, registry, version).map_err(|error| format!("{}: {error}", path.display()))?;
+        if !rendered.references.is_empty() {
+            return Err(format!(
+                "{}: a reference template cannot hold a commands marker. Put the marker in body.md.",
+                path.display()
+            ));
+        }
+        out.push((stem.to_owned(), rendered.text));
+    }
+    Ok(out)
 }
 
 /// Writes `files` to `dir`, and removes each other file in `dir`. Then the
@@ -409,6 +467,76 @@ metadata:
             .map(|file| format!("===== {} =====\n{}", file.path, file.content))
             .collect();
         insta::assert_snapshot!(joined.join("\n"));
+    }
+
+    #[test]
+    fn a_hand_written_reference_gets_the_version_the_markers_and_the_marker_line() {
+        let source = source_with(TEMPLATE_TEXT);
+        let references = source.path().join("demo").join(REFERENCES);
+        fs::create_dir(&references).expect("the references folder");
+        fs::write(
+            references.join("setup.md"),
+            "# Setup of {{version}}\n\n<!-- generated:global-flags -->\n",
+        )
+        .expect("a reference template");
+
+        let files = generate(source.path(), "9.9.9").expect("the output");
+
+        let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "demo/SKILL.md",
+                "demo/references/releases.md",
+                "demo/references/setup.md"
+            ]
+        );
+        let setup = &files[2].content;
+        assert!(setup.starts_with("# Setup of 9.9.9\n"), "{setup}");
+        assert!(setup.contains("| Flag | Help |"), "{setup}");
+        let found = mothtrap_cli::skills::marker(setup).expect("a marker line");
+        assert!(found.intact, "the hash covers the text");
+    }
+
+    #[test]
+    fn a_hand_written_reference_cannot_hold_a_commands_marker() {
+        let source = source_with(TEMPLATE_TEXT);
+        let references = source.path().join("demo").join(REFERENCES);
+        fs::create_dir(&references).expect("the references folder");
+        fs::write(
+            references.join("more.md"),
+            "# More\n<!-- generated:commands issues -->\n",
+        )
+        .expect("a reference template");
+
+        let error = generate(source.path(), "9.9.9").expect_err("a commands marker");
+
+        assert!(error.contains("more.md"), "{error}");
+        assert!(error.contains("commands marker"), "{error}");
+    }
+
+    #[test]
+    fn a_hand_written_reference_cannot_take_the_name_of_a_generated_one() {
+        let source = source_with(TEMPLATE_TEXT);
+        let references = source.path().join("demo").join(REFERENCES);
+        fs::create_dir(&references).expect("the references folder");
+        fs::write(references.join("releases.md"), "# Releases\n").expect("a reference template");
+
+        let error = generate(source.path(), "9.9.9").expect_err("a name clash");
+
+        assert!(error.contains("references/releases.md comes two times"), "{error}");
+    }
+
+    #[test]
+    fn a_reference_template_must_be_a_markdown_file() {
+        let source = source_with(TEMPLATE_TEXT);
+        let references = source.path().join("demo").join(REFERENCES);
+        fs::create_dir(&references).expect("the references folder");
+        fs::write(references.join("notes.txt"), "notes\n").expect("a text file");
+
+        let error = generate(source.path(), "9.9.9").expect_err("a file that is not Markdown");
+
+        assert!(error.contains("notes.txt"), "{error}");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# Commands: `mothtrap auth`
+# Commands: `mothtrap auth`, `mothtrap doctor`
 
 The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
@@ -66,4 +66,24 @@ Examples:
 mothtrap auth logout
 mothtrap auth logout --url https://errors.example.com
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: 0b2f5702d4b1607c0ee0151914f6e2053fc9a89e1663ad293c7bcf28397afd71 -->
+
+## mothtrap doctor
+
+Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer.
+
+- Usage: `mothtrap doctor [OPTIONS]`
+- API route: GET /healthz, GET /api/v1/me (server v0.7.0) and GET /api/v1/projects/{project}. On an older server, GET /api/v1/projects?per_page=1 checks the token.
+- Token ability: none
+- Changes data: no
+- Can stop so that a person acts (exit 15): no
+- Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `13`, `30`, `31`, `32`, `33`
+- JSON `data`: `{url, checks[{name, status, ok, message, fix}], summary{ok, warn, fail, skip}}`
+
+Examples:
+
+```sh
+mothtrap doctor
+mothtrap doctor --project shop
+MOTHTRAP_URL=https://errors.example.com mothtrap doctor --json
+```
+<!-- mothtrap-cli-version: 0.1.0 sha256: 054e43195a3014dada20ea6cc3f595519d996890223260cba018609a7420bd3e -->
