@@ -21,7 +21,12 @@ events show        no      Show one event of the project by its id, with its iss
 releases list      no      List the releases of the project, newest first, with their counts of events and new issues
 sourcemaps upload  yes     Check the source maps on this computer, then upload them to a release in groups of 20 files and 48 MiB
 sourcemaps list    no      List the stored source maps of a release
-doctor             no      Check the URL, the server, the token, the abilities, the project and the clock of this computer
+skills list        no      List the agent skills that this binary embeds, with their versions and files
+skills read        no      Print one file of an embedded skill with no install, so an agent can read it
+skills install     yes     Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents
+skills status      no      Compare the installed skills with this version in each agent folder of the project and of the home folder
+skills uninstall   yes     Remove the skill files that the CLI wrote. Files that a person changed stay. The default agents are all three
+doctor             no      Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer
 api                yes     Call any /api/v1 route with the token. The data is the answer body
 commands           no      Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes
 completion         no      Print the shell completion script for bash, zsh, fish or PowerShell

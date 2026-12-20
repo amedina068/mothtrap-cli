@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::client::{self, Client};
 use crate::commands::me::{self, MIN_SERVER_VERSION};
+use crate::commands::skills::status::{self as skills_status, Overall};
 use crate::commands::{Context, Reply, auth, projects};
 use crate::config::{self, Settings, UserConfig};
 use crate::error::{Error, Kind};
@@ -215,10 +216,7 @@ pub async fn run(_args: &DoctorArgs, context: &Context) -> Result<Reply, Error> 
         }
     }
     checks.push(git_check());
-    checks.push(Check::skip(
-        "skills",
-        "The agent skills are not installed. This CLI version cannot install them yet.",
-    ));
+    checks.push(skills_check());
 
     let data = json!({
         "url": found.base,
@@ -689,6 +687,58 @@ fn git_check() -> Check {
         }
         Ok(_) => Check::skip(NAME, "The current folder is not in a git repository with a commit."),
         Err(_) => Check::skip(NAME, "git is not installed."),
+    }
+}
+
+/// The agent skills: installed and equal to this CLI version. It is the scan
+/// of `skills status`. A missing or outdated skill gives a warning.
+fn skills_check() -> Check {
+    const NAME: &str = "skills";
+    let summary = match skills_status::summary() {
+        Ok(summary) => summary,
+        Err(error) => return Check::warn(NAME, error.message(), error.fix()),
+    };
+    let dirs = |state: Overall| {
+        summary
+            .installed
+            .iter()
+            .filter(|installed| installed.state == state)
+            .map(|installed| installed.location.dir.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match summary.state {
+        Overall::NotInstalled => Check::warn(
+            NAME,
+            "The agent skills are not installed in the project or in the home folder.",
+            "Run mothtrap skills install.",
+        ),
+        Overall::Current => Check::ok(
+            NAME,
+            format!(
+                "The agent skills of version {} are current in {}.",
+                crate::skills::VERSION,
+                dirs(Overall::Current)
+            ),
+        ),
+        Overall::Outdated => {
+            let commands: Vec<String> = summary
+                .installed
+                .iter()
+                .filter(|installed| installed.state == Overall::Outdated)
+                .map(|installed| installed.location.install_command())
+                .collect();
+            Check::warn(
+                NAME,
+                format!("The agent skills are outdated in {}.", dirs(Overall::Outdated)),
+                format!("Run {}.", commands.join(" and ")),
+            )
+        }
+        Overall::Modified => Check::warn(
+            NAME,
+            format!("A person changed some skill files in {}.", dirs(Overall::Modified)),
+            "Keep the changes, or run mothtrap skills install --force to replace them.",
+        ),
     }
 }
 

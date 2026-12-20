@@ -1,0 +1,25 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "The development tasks of mothtrap-cli: the skill generator and the skill checks"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The error kinds of the command parse check. The license is MIT OR Apache-2.0.
+clap = "4.6"
+# The command registry and the clap tree of the CLI.
+mothtrap-cli = { path = ".." }
+# The secret scan uses the regex of section 4.3 of the plan. The crate is
+# already in Cargo.lock (wiremock uses it). The license is MIT OR Apache-2.0.
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+insta = "1.49"
+tempfile = "3.27"

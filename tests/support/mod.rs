@@ -144,7 +144,8 @@ impl Cli {
         command
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", &config_home)
-            .env("APPDATA", &config_home);
+            .env("APPDATA", &config_home)
+            .env("USERPROFILE", &home);
         for (key, value) in &self.env {
             command.env(key, value);
         }

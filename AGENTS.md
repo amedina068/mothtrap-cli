@@ -21,6 +21,10 @@ Do not change a decision of the plan (D1 to D8) in a slice. If a slice needs a c
 - `src/error.rs`: the one error type. Each `Kind` has one exit code of section 3.2 of the plan.
 - `src/config.rs`: the URL, the token and the project from the flags, the env and the two config files.
 - `src/client.rs`: the HTTP client: the token, the retry on `429` and the cursor pages.
+- `src/skills/`: the embedded skills (`include_dir!` of `skills/`), the marker, and the agent folders of `skills install`.
+- `skills-src/<name>/body.md`: the hand-written part of each skill. A person edits these files.
+- `skills/`: the generated skills. `cargo xtask skills` writes them. Do not edit them by hand. `npx skills add amedina068/mothtrap-cli` reads this folder.
+- `xtask/`: `cargo xtask skills` (the generator) and `cargo xtask skills --check` (the skill checks of CI).
 - `tests/`: the tests that run the real binary. `tests/e2e.rs` runs the binary against the real server image. `cargo test` skips it.
 - `scripts/check-toolchains.sh`: makes sure that the toolchain versions agree.
 - `.server-ref`: the server tag that CI tests against.
@@ -37,10 +41,20 @@ The registry is the one source of truth for each command. Clap gives the name pa
 6. Add `&module::META` to `REGISTRY` in `src/registry.rs`.
 7. Add the dispatch line to `execute` in `src/lib.rs`. Use `META.command()` as the envelope name.
 8. Run `cargo test`. Then accept the new `commands --json` snapshot with `INSTA_UPDATE=always cargo test` and read the diff.
+9. Run `cargo xtask skills` to write the new command into the skill reference files. Commit `skills/`.
 
 Do not write an `after_help` with examples in clap. The registry adds the examples of `META` to `--help`. A group command, for example `issues`, gets the first example of each command in the group.
 
 A test fails when a clap command has no `META` entry, or when an entry has no clap command. List `exit_codes` in the order of the table, and include `Kind::Usage`.
+
+## Skills
+
+The skill text has two sources. A person writes `skills-src/<name>/body.md`. The command registry gives the tables and the reference files.
+
+- A template line can hold `<!-- generated:exit-codes -->`, `<!-- generated:global-flags -->` or `<!-- generated:commands NAME [GROUP...] -->`. The last one also writes `references/NAME.md`.
+- After a change to a template, to a `META` entry or to a clap help text, run `cargo xtask skills`. Commit the changed `skills/` files.
+- Each skill file ends with a marker line: `<!-- mothtrap-cli-version: <version> sha256: <hash> -->`. The hash covers the text before the marker. `skills install` replaces and `skills uninstall` removes only a file with an intact marker.
+- A version bump changes each marker. Run `cargo xtask skills` in the version bump commit.
 
 ## Rules
 
@@ -63,9 +77,10 @@ A test fails when a clap command has no `META` entry, or when an entry has no cl
 Run these checks before you push:
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo xtask skills --check
 scripts/check-toolchains.sh
 ```
 

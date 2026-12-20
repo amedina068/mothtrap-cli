@@ -14,8 +14,17 @@ categories = ["command-line-utilities", "development-tools"]
 name = "mothtrap"
 path = "src/main.rs"
 
-# The lints of the server repo (rustybar), with the same levels.
-[lints.rust]
+# The CLI and the xtask (the skill generator and the skill checks). CI checks
+# both with `--workspace`. `cargo xtask` is an alias in .cargo/config.toml.
+[workspace]
+members = [".", "xtask"]
+
+[lints]
+workspace = true
+
+# The lints of the server repo (rustybar), with the same levels. The xtask
+# uses them too.
+[workspace.lints.rust]
 unsafe_code = "forbid"
 unsafe_op_in_unsafe_fn = "deny"
 non_ascii_idents = "deny"
@@ -29,7 +38,7 @@ elided_lifetimes_in_paths = "warn"
 # print_stdout and print_stderr warn in every module. The CLI writes stdout
 # and stderr only in src/output.rs, with writeln!, so a closed pipe does not
 # panic.
-[lints.clippy]
+[workspace.lints.clippy]
 correctness = { level = "deny", priority = -1 }
 suspicious = { level = "warn", priority = -1 }
 style = { level = "warn", priority = -1 }
@@ -80,6 +89,8 @@ redundant_feature_names = "warn"
 clap = { version = "4.6", features = ["derive"] }
 # `mothtrap completion`. The license is MIT OR Apache-2.0 (deny.toml allows both).
 clap_complete = "4.6"
+# Embeds the skills/ folder in the binary (decision D7). The license is MIT.
+include_dir = "0.7"
 # The REST client. The TLS choice of the server: rustls with the OS trust
 # store, and ring as the crypto provider (no aws-lc C build).
 # `multipart` and `stream` send the source maps as a stream from the disk.
@@ -87,6 +98,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 # `auth login` reads the token from the terminal with no echo. The license is
 # Apache-2.0 (deny.toml allows it).
 rpassword = "7.5"
+# The SHA-256 of the skill marker. rustls already uses ring as its crypto
+# provider, so this adds no new crate.
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 # The local check of the source maps: the parser and the version of the server
