@@ -1,6 +1,6 @@
 # Commands: `mothtrap projects`
 
-The facts of mothtrap-cli 0.1.0-beta.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap projects list
 
@@ -61,4 +61,4 @@ mothtrap projects show 12
 mothtrap projects show shop
 mothtrap projects show --fields id,slug,connection
 ```
-<!-- mothtrap-cli-version: 0.1.0-beta.1 sha256: 8cbfb1375490957aa46c21678fc0eea4ce8a3ca04e5dee0cb30fe650251bf659 -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 21ec73d9169c217408530b5fe132261548f2ed77e5f7b34dcc3155a641a5ce32 -->
