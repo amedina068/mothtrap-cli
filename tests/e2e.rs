@@ -1336,6 +1336,158 @@ fn server_ids_and_assign_by_email_against_the_real_server() {
     }
 }
 
+/// The first server version with the device login (server slice S10).
+const DEVICE_LOGIN_VERSION: (u64, u64, u64) = (0, 8, 0);
+
+/// The longest wait for one device login: the poll interval is 5 s.
+const DEVICE_LOGIN_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Starts `auth login --device` in `home`, reads the user code from the
+/// progress line on stderr, and sets the login to `status` in the database
+/// of the container. The approval page needs a browser session, so the test
+/// changes the row as the page does. Returns the run of the CLI.
+fn device_login_with(server: &Server, home: &Path, status: &str) -> Run {
+    use std::io::BufRead;
+
+    let mut child = Cli::new()
+        .home_at(home)
+        .args(["auth", "login", "--url", &server.url, "--device", "--no-browser"])
+        .spawn();
+    let stderr = child.stderr.take().expect("a stderr pipe");
+    let mut stdout = child.stdout.take().expect("a stdout pipe");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut lines = Vec::new();
+        for line in std::io::BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Ok(value) = serde_json::from_str::<Value>(&line)
+                && value["event"] == "device_code"
+            {
+                let _ = sender.send(value["data"]["user_code"].as_str().unwrap_or_default().to_owned());
+            }
+            lines.push(line);
+        }
+        lines.join("\n")
+    });
+    let user_code = receiver
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the device_code progress line on stderr");
+    let code: String = user_code.chars().filter(|c| *c != '-').collect();
+    assert!(
+        code.len() == 8 && code.chars().all(|c| c.is_ascii_uppercase()),
+        "{user_code}"
+    );
+    let user_id = if status == "approved" {
+        "(SELECT id FROM users WHERE email = 'qa@example.com')"
+    } else {
+        "NULL"
+    };
+    let sql = format!(
+        "UPDATE device_authorizations SET status = '{status}', user_id = {user_id} WHERE user_code = '{code}' AND status = 'pending'; SELECT changes();"
+    );
+    let changed = docker_ok(&[
+        "exec",
+        &server.name,
+        "sqlite3",
+        "-cmd",
+        ".timeout 5000",
+        "/data/database.sqlite",
+        &sql,
+    ]);
+    assert_eq!(changed, "1", "one pending login with the code {user_code}");
+
+    let started = Instant::now();
+    let exit = loop {
+        if let Some(exit) = child.try_wait().expect("the CLI state") {
+            break exit;
+        }
+        if started.elapsed() > DEVICE_LOGIN_TIMEOUT {
+            let _ = child.kill();
+            panic!("the device login did not end in {} s", DEVICE_LOGIN_TIMEOUT.as_secs());
+        }
+        pause(Duration::from_millis(200));
+    };
+    let mut out = String::new();
+    stdout.read_to_string(&mut out).expect("read stdout");
+    Run {
+        code: exit.code(),
+        stdout: out,
+        stderr: reader.join().expect("the stderr thread"),
+    }
+}
+
+/// The device login of `auth login`. The pinned server v0.7.0 has no device
+/// login: the test checks the fallback there. On v0.8.0 and later, the test
+/// approves one login and denies one login in the database of the container.
+#[test]
+#[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]
+fn device_login_against_the_real_server() {
+    let server = Server::start();
+    let version = me_body(&server)["data"]["server"]["version"]
+        .as_str()
+        .expect("a server version")
+        .to_owned();
+    let home = tempfile::tempdir().expect("a temp dir");
+    let file = support::config_file(home.path());
+
+    if version_numbers(&version).expect("a version with numbers") < DEVICE_LOGIN_VERSION {
+        // --device stops with exit 33 and the token page. It sends no device request.
+        let run = Cli::new()
+            .home_at(home.path())
+            .args(["auth", "login", "--url", &server.url, "--device", "--no-browser"])
+            .run_blocking();
+        assert_eq!(run.code, Some(33), "{version}: {run:?}");
+        let error = &run.json()["errors"][0];
+        assert_eq!(error["code"], "server_too_old");
+        assert_eq!(error["next"], format!("{}/settings/tokens", server.url));
+        // With no terminal, the login keeps the v0.1 behavior: exit 15.
+        let run = Cli::new()
+            .home_at(home.path())
+            .args(["auth", "login", "--url", &server.url])
+            .run_blocking();
+        assert_eq!(run.code, Some(15), "{version}: {run:?}");
+        assert!(!file.exists(), "no config file");
+        eprintln!("skip: the approval part of the device login needs server v0.8.0 or later. The server is {version}.");
+        return;
+    }
+
+    // A denied login stores nothing.
+    let denied = device_login_with(&server, home.path(), "denied");
+    assert_eq!(denied.code, Some(11), "{denied:?}");
+    assert_eq!(denied.json()["errors"][0]["code"], "access_denied");
+    assert!(!file.exists(), "no config file after a denied login");
+
+    // An approved login stores a new token with mode 600.
+    let login = device_login_with(&server, home.path(), "approved");
+    let data = ok_data(&login, "client.auth.login");
+    assert_eq!(data["user"]["email"], "qa@example.com");
+    assert_eq!(data["url"], server.url);
+    assert!(
+        data["token"]["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("mothtrap-cli on ")),
+        "{data}"
+    );
+    let text = std::fs::read_to_string(&file).expect("the config file");
+    let token = text
+        .lines()
+        .find_map(|line| line.strip_prefix("token = "))
+        .map(|value| value.trim_matches('"').to_owned())
+        .expect("a token in the config file");
+    assert_ne!(token, server.token, "a new token");
+    assert!(!login.stdout.contains(&token) && !login.stderr.contains(&token));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{mode:o}");
+    }
+
+    // The stored token works.
+    let status = Cli::new().home_at(home.path()).args(["auth", "status"]).run_blocking();
+    let data = ok_data(&status, "client.auth.status");
+    assert_eq!(data["source"]["token"]["kind"], "user_file");
+}
+
 /// The read commands of slice C7 on the issue of one event.
 #[test]
 #[ignore = "needs Docker and the server image. Run: cargo test --test e2e -- --ignored"]

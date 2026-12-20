@@ -81,7 +81,9 @@ impl Response {
 pub struct Client {
     http: reqwest::Client,
     base: String,
-    token: Secret,
+    /// The API token. `None` for the routes with no token, for example the
+    /// device login.
+    token: Option<Secret>,
     retry: RetryPolicy,
     messages: Messages,
     server_version: OnceLock<String>,
@@ -98,12 +100,33 @@ impl Client {
         Ok(Self {
             http,
             base,
-            token,
+            token: Some(token),
             retry: RetryPolicy::default(),
             messages,
             server_version: OnceLock::new(),
             version_checked: AtomicBool::new(false),
         })
+    }
+
+    /// A client with no token, for the routes that need no token: the device
+    /// login of server v0.8.0, and the version check before it.
+    pub fn anonymous(url: &str, messages: Messages) -> Result<Self, Error> {
+        let base = base_url(url)?;
+        let http = http_client()?;
+        Ok(Self {
+            http,
+            base,
+            token: None,
+            retry: RetryPolicy::default(),
+            messages,
+            server_version: OnceLock::new(),
+            version_checked: AtomicBool::new(false),
+        })
+    }
+
+    /// True when the client has no token.
+    pub fn is_anonymous(&self) -> bool {
+        self.token.is_none()
     }
 
     /// Replaces the retry rules.
@@ -138,7 +161,16 @@ impl Client {
     pub async fn send(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Response, Error> {
         let path = api_path(path)?;
         let url = self.url(&path)?;
-        self.send_url(method, url, &path, body).await
+        self.send_url(method, url, &path, body, false).await
+    }
+
+    /// Sends one request to `path` under `/api/v1`, as [`Client::send`]
+    /// does, but each status is a success, except a `429` after the retries.
+    /// The caller reads the status, for example the OAuth error of a `400`.
+    pub async fn send_any(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Response, Error> {
+        let path = api_path(path)?;
+        let url = self.url(&path)?;
+        self.send_url(method, url, &path, body, true).await
     }
 
     /// The cursor pages of a list route, for example `/projects/1/issues?status=all`.
@@ -165,9 +197,16 @@ impl Client {
         })
     }
 
-    async fn send_url(&self, method: Method, url: Url, path: &str, body: Option<&Value>) -> Result<Response, Error> {
+    async fn send_url(
+        &self,
+        method: Method,
+        url: Url,
+        path: &str,
+        body: Option<&Value>,
+        any_status: bool,
+    ) -> Result<Response, Error> {
         let body = body.map(|value| value.to_string().into_bytes());
-        self.send_with(method, url, path, async |request: RequestBuilder| {
+        self.send_with(method, url, path, any_status, async |request: RequestBuilder| {
             Ok(match &body {
                 Some(body) => request.header(CONTENT_TYPE, "application/json").body(body.clone()),
                 None => request,
@@ -182,32 +221,38 @@ impl Client {
     pub async fn send_form(&self, path: &str, form: impl AsyncFn() -> Result<Form, Error>) -> Result<Response, Error> {
         let path = api_path(path)?;
         let url = self.url(&path)?;
-        self.send_with(Method::POST, url, &path, async |request: RequestBuilder| {
+        self.send_with(Method::POST, url, &path, false, async |request: RequestBuilder| {
             Ok(request.multipart(form().await?))
         })
         .await
     }
 
     /// Sends one request, and again after a `429`. `prepare` adds the body
-    /// to the request of each try.
+    /// to the request of each try. With `any_status`, a status that is not a
+    /// success also gives a [`Response`].
     async fn send_with(
         &self,
         method: Method,
         url: Url,
         path: &str,
+        any_status: bool,
         prepare: impl AsyncFn(RequestBuilder) -> Result<RequestBuilder, Error>,
     ) -> Result<Response, Error> {
         let mut tries = 0;
         loop {
             tries += 1;
-            let request = self
+            let mut request = self
                 .http
                 .request(method.clone(), url.clone())
-                .bearer_auth(self.token.expose())
                 .header(ACCEPT, "application/json");
+            if let Some(token) = &self.token {
+                request = request.bearer_auth(token.expose());
+            }
             let request = prepare(request).await?;
             self.messages.detail(&format!("> {method} {url}"));
-            self.messages.detail("> authorization: Bearer [redacted]");
+            if self.token.is_some() {
+                self.messages.detail("> authorization: Bearer [redacted]");
+            }
 
             let response = request
                 .send()
@@ -243,7 +288,7 @@ impl Client {
                 .bytes()
                 .await
                 .map_err(|error| network_error(&self.base, &error))?;
-            if !status.is_success() {
+            if !status.is_success() && !any_status {
                 return Err(Error::from_status(status.as_u16(), path, &bytes));
             }
             return Ok(Response {
@@ -362,7 +407,7 @@ impl Pages<'_> {
         if let Some(cursor) = &self.cursor {
             set_query(&mut url, "cursor", cursor);
         }
-        let response = self.client.send_url(Method::GET, url, &self.path, None).await?;
+        let response = self.client.send_url(Method::GET, url, &self.path, None, false).await?;
         let mut body = response.json();
         let Some(items) = body.get_mut("data").and_then(Value::as_array_mut).map(std::mem::take) else {
             return Err(Error::usage(

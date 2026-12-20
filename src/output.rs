@@ -176,6 +176,18 @@ impl Output {
         self.prompt
     }
 
+    /// Writes a progress event to stderr, for a value that a person must see
+    /// while the command runs, for example the code of the device login. In
+    /// JSON mode it is one JSON line: `{"command", "schema", "event", "data"}`.
+    /// In text mode it is `text`. It shows even with `--quiet`, because the
+    /// command cannot finish without the person.
+    pub fn progress(&self, command: &str, event: &str, data: &Value, text: &str) {
+        match self.format {
+            Format::Json => write_stderr(&progress_line(command, event, data).to_string()),
+            Format::Text => write_stderr(text),
+        }
+    }
+
     /// Writes the result of a command that worked. `--fields` applies to `data`.
     pub fn success(&self, command: &str, data: Value) {
         let data = select_fields(data, &self.fields);
@@ -254,6 +266,16 @@ pub fn envelope(command: &str, data: &Value, errors: &[ErrorItem]) -> Value {
         "schema": SCHEMA,
         "data": data,
         "errors": errors,
+    })
+}
+
+/// The progress line of [`Output::progress`] in JSON mode.
+pub fn progress_line(command: &str, event: &str, data: &Value) -> Value {
+    json!({
+        "command": command,
+        "schema": SCHEMA,
+        "event": event,
+        "data": data,
     })
 }
 
@@ -426,6 +448,16 @@ mod tests {
         assert_eq!(
             text,
             r#"{"ok":true,"command":"client.api","schema":1,"data":{"id":1},"errors":[]}"#
+        );
+    }
+
+    #[test]
+    fn a_progress_line_names_the_command_and_the_event() {
+        let text = progress_line("client.auth.login", "device_code", &json!({"user_code": "BCDF-GHJK"})).to_string();
+
+        assert_eq!(
+            text,
+            r#"{"command":"client.auth.login","schema":1,"event":"device_code","data":{"user_code":"BCDF-GHJK"}}"#
         );
     }
 

@@ -28,6 +28,14 @@ const CLEARED: &[&str] = &[
     "MOTHTRAP_CONTAINER",
     "MOTHTRAP_CLI_IMAGE_MARKER",
     "MOTHTRAP_CLI_TEST_GROUP_BYTES",
+    "MOTHTRAP_CLI_TEST_FAKE_SLEEP",
+    "MOTHTRAP_BROWSER",
+    // The browser rule of the device login reads them.
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "SSH_CONNECTION",
+    "SSH_CLIENT",
+    "SSH_TTY",
     "CI",
     "NO_COLOR",
     "CLICOLOR_FORCE",
@@ -145,7 +153,21 @@ impl Cli {
             .expect("the run thread")
     }
 
-    pub fn run_blocking(self) -> Run {
+    /// Starts the binary with stdout and stderr on pipes, and does not wait.
+    /// stdin is empty. The e2e test of the device login reads stderr while
+    /// the binary runs. Use [`Cli::home_at`], so the home folder stays.
+    pub fn spawn(self) -> std::process::Child {
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the binary starts")
+    }
+
+    /// The command of the binary with the clean environment.
+    fn command(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_mothtrap"));
         command.args(&self.args);
         for key in CLEARED {
@@ -162,6 +184,11 @@ impl Cli {
             command.env(key, value);
         }
         command.current_dir(self.cwd.as_deref().unwrap_or(&home));
+        command
+    }
+
+    pub fn run_blocking(self) -> Run {
+        let mut command = self.command();
         command
             .stdin(if self.stdin.is_some() {
                 Stdio::piped()

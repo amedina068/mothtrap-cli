@@ -200,7 +200,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
     {
       "name": "auth login",
       "command": "client.auth.login",
-      "summary": "Check an API token with the server, then store the URL and the token in the user config file",
+      "summary": "Log in with the browser (device login) or an API token, then store the URL and the token in the user config file",
       "usage": "mothtrap auth login [OPTIONS]",
       "arguments": [],
       "flags": [
@@ -213,14 +213,55 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "default": false,
           "required": false,
           "help": "Read the token from the standard input and store it, for example: echo \"$TOKEN\" | mothtrap auth login --with-token"
+        },
+        {
+          "name": "--device",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Use the device login, also with no terminal: approve the login in a browser. It needs server v0.8.0 or later"
+        },
+        {
+          "name": "--no-browser",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Do not open a browser for the device login. The CLI shows the page and the code on stderr"
+        },
+        {
+          "name": "--name",
+          "short": null,
+          "value_name": "NAME",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The name of the token of the device login. The default is \"mothtrap-cli on <host name>\""
+        },
+        {
+          "name": "--abilities",
+          "short": null,
+          "value_name": "ABILITY,...",
+          "type": "list",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The abilities of the token of the device login, comma-separated. The default is each product ability"
         }
       ],
       "examples": [
-        "echo \"$MOTHTRAP_TOKEN\" | mothtrap auth login --url https://errors.example.com --with-token",
         "mothtrap auth login --url https://errors.example.com",
+        "echo \"$MOTHTRAP_TOKEN\" | mothtrap auth login --url https://errors.example.com --with-token",
+        "mothtrap auth login --url https://errors.example.com --device --no-browser",
         "mothtrap auth login --with-token < token.txt"
       ],
-      "endpoint": "GET /api/v1/me (server v0.7.0), with any product ability. The token page is <url>/settings/tokens.",
+      "endpoint": "GET /api/v1/me (server v0.7.0), with any product ability. The device login (server v0.8.0) sends POST /api/v1/auth/device and POST /api/v1/auth/token with no token. The token page is <url>/settings/tokens.",
       "ability": null,
       "data": "{url, config_file, user{id, name, email}, organizations[{id, name, slug, role}], token{id, name, abilities, expires_at, last_used_at}, server{version, protocol}}",
       "exit_codes": [

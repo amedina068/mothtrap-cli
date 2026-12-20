@@ -4,10 +4,10 @@ The facts of mothtrap-cli 0.1.0. The generator wrote this file from the command 
 
 ## mothtrap auth login
 
-Check an API token with the server, then store the URL and the token in the user config file.
+Log in with the browser (device login) or an API token, then store the URL and the token in the user config file.
 
 - Usage: `mothtrap auth login [OPTIONS]`
-- API route: GET /api/v1/me (server v0.7.0), with any product ability. The token page is \<url>/settings/tokens.
+- API route: GET /api/v1/me (server v0.7.0), with any product ability. The device login (server v0.8.0) sends POST /api/v1/auth/device and POST /api/v1/auth/token with no token. The token page is \<url>/settings/tokens.
 - Token ability: none
 - Changes data: yes
 - Can stop so that a person acts (exit 15): yes
@@ -19,12 +19,17 @@ Flags:
 | Flag | Value | Default | Help |
 |---|---|---|---|
 | `--with-token` | none | off | Read the token from the standard input and store it, for example: echo "$TOKEN" \| mothtrap auth login --with-token. |
+| `--device` | none | off | Use the device login, also with no terminal: approve the login in a browser. It needs server v0.8.0 or later. |
+| `--no-browser` | none | off | Do not open a browser for the device login. The CLI shows the page and the code on stderr. |
+| `--name NAME` | text | none | The name of the token of the device login. The default is "mothtrap-cli on \<host name>". |
+| `--abilities ABILITY,...` | a list | none | The abilities of the token of the device login, comma-separated. The default is each product ability. |
 
 Examples:
 
 ```sh
-echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
 mothtrap auth login --url https://errors.example.com
+echo "$MOTHTRAP_TOKEN" | mothtrap auth login --url https://errors.example.com --with-token
+mothtrap auth login --url https://errors.example.com --device --no-browser
 mothtrap auth login --with-token < token.txt
 ```
 
@@ -86,4 +91,4 @@ mothtrap doctor
 mothtrap doctor --project shop
 MOTHTRAP_URL=https://errors.example.com mothtrap doctor --json
 ```
-<!-- mothtrap-cli-version: 0.1.0 sha256: 054e43195a3014dada20ea6cc3f595519d996890223260cba018609a7420bd3e -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 0c5e4a10c484ef96d8740f5f3dd9b2562e27b068a6e8dc408738c08c35b5febd -->

@@ -1,10 +1,13 @@
 //! `mothtrap auth`: store, show and remove the API token of an instance.
 //!
-//! v0.1 has no device flow (decision D3). A person creates a token on the
-//! dashboard page `/settings/tokens` (server slice S2). Then `auth login`
-//! checks the token with `GET /api/v1/me` and stores it in the user config
-//! file with mode 600.
+//! On server v0.8.0 or later, `auth login` gets a token with the device login
+//! (decision D3, server slice S10). On an older server, a person creates a
+//! token on the dashboard page `/settings/tokens` (server slice S2). In both
+//! cases, `auth login` checks the token with `GET /api/v1/me` and stores it
+//! in the user config file with mode 600.
 
+pub mod browser;
+pub mod device;
 pub mod login;
 pub mod logout;
 pub mod status;

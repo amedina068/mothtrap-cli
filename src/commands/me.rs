@@ -120,13 +120,16 @@ pub enum Feature {
     ShortIds,
     /// `PATCH /api/v1/issues/{issue}` takes `assignee_email` (server slice S5).
     AssignByEmail,
+    /// The device login: `POST /api/v1/auth/device`, `POST /api/v1/auth/token`
+    /// and the approval page `/device` (server slice S10).
+    DeviceLogin,
 }
 
 impl Feature {
     /// The first server version with the feature.
     pub const fn min_version(self) -> &'static str {
         match self {
-            Self::ProjectSlugs | Self::ShortIds | Self::AssignByEmail => "v0.8.0",
+            Self::ProjectSlugs | Self::ShortIds | Self::AssignByEmail | Self::DeviceLogin => "v0.8.0",
         }
     }
 }
@@ -153,12 +156,17 @@ pub fn supports(version: &str, feature: Feature) -> bool {
 ///
 /// The client keeps the result, so a batch asks one time only. Another error
 /// with no header, for example a rejected token, stops the command.
+///
+/// A client with no token gets a 401 on v0.7.0 and later, with the header.
+/// For such a client, an HTTP error with no header is a server with no
+/// feature. Only a network error stops the command.
 pub async fn server_supports(client: &Client, feature: Feature) -> Result<bool, Error> {
     if client.server_version().is_none() && !client.version_checked() {
         match client.send(Method::GET, "/me", None).await {
             Ok(response) => client.record_version_check(response.json()["data"]["server"]["version"].as_str()),
             Err(_) if client.server_version().is_some() => client.record_version_check(None),
             Err(error) if error.kind() == Kind::NotFound => client.record_version_check(None),
+            Err(error) if client.is_anonymous() && error.kind() != Kind::Network => client.record_version_check(None),
             Err(error) => return Err(error),
         }
     }
@@ -240,7 +248,12 @@ mod tests {
 
     #[test]
     fn a_feature_of_v0_8_0_starts_at_its_first_pre_release() {
-        for feature in [Feature::ProjectSlugs, Feature::ShortIds, Feature::AssignByEmail] {
+        for feature in [
+            Feature::ProjectSlugs,
+            Feature::ShortIds,
+            Feature::AssignByEmail,
+            Feature::DeviceLogin,
+        ] {
             assert_eq!(feature.min_version(), "v0.8.0");
             for version in [
                 "0.8.0",

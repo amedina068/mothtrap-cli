@@ -1,14 +1,17 @@
-//! `mothtrap auth login [--url <URL>] [--with-token]`: check an API token
-//! with `GET /api/v1/me`, then store the URL and the token in the user config
-//! file with mode 600.
+//! `mothtrap auth login [--url <URL>] [--with-token | --device]`: get an API
+//! token, check it with `GET /api/v1/me`, then store the URL and the token in
+//! the user config file with mode 600.
 //!
 //! - `--with-token` reads the token from the standard input. The CLI removes
 //!   the spaces and the line breaks around it.
-//! - If stdin is a terminal and prompts are on, the CLI shows the URL of the
-//!   token page and reads the token with no echo. Section 3.1 of the plan
-//!   allows this prompt.
+//! - If stdin is a terminal and prompts are on, the CLI uses the device login
+//!   on server v0.8.0 or later (see [`super::device`]). On an older server,
+//!   it shows the URL of the token page and reads the token with no echo.
+//!   Section 3.1 of the plan allows this prompt.
+//! - `--device` uses the device login also with no terminal. It needs no
+//!   prompt. On a server older than v0.8.0, it stops with exit 33.
 //! - With no token and no prompt, the CLI stops with exit 15 and the token
-//!   page in `next` (decision D3).
+//!   page in `next` (decision D3 and section 3.1 of the plan).
 //! - The CLI stores the token only after the server accepts it. A rejected
 //!   token (exit 11) and a server older than v0.7.0 (exit 33) store nothing.
 
@@ -17,6 +20,7 @@ use std::io::{self, IsTerminal, Read};
 use clap::Args;
 use serde_json::{Value, json};
 
+use super::device::{self, DeviceLogin};
 use crate::client::{self, Client};
 use crate::commands::me::{self, MIN_SERVER_VERSION};
 use crate::commands::{Context, Reply};
@@ -29,12 +33,13 @@ use crate::registry::Meta;
 pub const META: Meta = Meta {
     path: &["auth", "login"],
     examples: &[
-        "echo \"$MOTHTRAP_TOKEN\" | mothtrap auth login --url https://errors.example.com --with-token",
         "mothtrap auth login --url https://errors.example.com",
+        "echo \"$MOTHTRAP_TOKEN\" | mothtrap auth login --url https://errors.example.com --with-token",
+        "mothtrap auth login --url https://errors.example.com --device --no-browser",
         "mothtrap auth login --with-token < token.txt",
     ],
     endpoint: Some(
-        "GET /api/v1/me (server v0.7.0), with any product ability. The token page is <url>/settings/tokens.",
+        "GET /api/v1/me (server v0.7.0), with any product ability. The device login (server v0.8.0) sends POST /api/v1/auth/device and POST /api/v1/auth/token with no token. The token page is <url>/settings/tokens.",
     ),
     ability: None,
     data: "{url, config_file, user{id, name, email}, organizations[{id, name, slug, role}], token{id, name, abilities, expires_at, last_used_at}, server{version, protocol}}",
@@ -58,8 +63,48 @@ pub const META: Meta = Meta {
 #[derive(Debug, Clone, Args)]
 pub struct LoginArgs {
     /// Read the token from the standard input and store it, for example: echo "$TOKEN" | mothtrap auth login --with-token
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["device", "no_browser", "name", "abilities"])]
     pub with_token: bool,
+
+    /// Use the device login, also with no terminal: approve the login in a browser. It needs server v0.8.0 or later.
+    #[arg(long)]
+    pub device: bool,
+
+    /// Do not open a browser for the device login. The CLI shows the page and the code on stderr.
+    #[arg(long)]
+    pub no_browser: bool,
+
+    /// The name of the token of the device login. The default is "mothtrap-cli on <host name>".
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+
+    /// The abilities of the token of the device login, comma-separated. The default is each product ability.
+    #[arg(long, value_name = "ABILITY,...", value_delimiter = ',')]
+    pub abilities: Vec<String>,
+}
+
+/// How `auth login` gets the token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    /// From stdin or the prompt, as in v0.1.
+    Token,
+    /// The device login, or exit 33 on an older server.
+    Device,
+    /// The device login on server v0.8.0 or later, else the prompt.
+    DeviceOrPrompt,
+}
+
+/// The way to get the token. The device login starts on its own only when a
+/// person is at the terminal. With no terminal, the plan wants exit 15, so
+/// only `--device` starts it.
+fn start_of(args: &LoginArgs, stdin_is_terminal: bool, can_prompt: bool) -> Start {
+    if args.device {
+        Start::Device
+    } else if !args.with_token && stdin_is_terminal && can_prompt {
+        Start::DeviceOrPrompt
+    } else {
+        Start::Token
+    }
 }
 
 /// Runs the command. The data is `{url, config_file, user, organizations, token, server}`.
@@ -88,7 +133,33 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
         ));
     }
 
-    let token = read_token(args, context, &base, &page)?;
+    let start = start_of(args, io::stdin().is_terminal(), context.output.can_prompt());
+    let anonymous = match start {
+        Start::Token => None,
+        Start::Device | Start::DeviceOrPrompt => Some(Client::anonymous(&base, messages)?),
+    };
+    let use_device = match (&anonymous, start) {
+        (Some(_), Start::Device) => true,
+        (Some(client), Start::DeviceOrPrompt) => device::available(client).await?,
+        _ => false,
+    };
+    let token = match anonymous.filter(|_| use_device) {
+        Some(client) => {
+            let mut rerun = format!("mothtrap auth login --url {base}");
+            if args.device {
+                rerun.push_str(" --device");
+            }
+            let login = DeviceLogin {
+                client_name: args.name.clone().unwrap_or_else(device::default_client_name),
+                abilities: abilities(&args.abilities),
+                no_browser: args.no_browser,
+                rerun,
+                token_page: page.clone(),
+            };
+            device::run(&client, &login, &context.output).await?
+        }
+        None => read_token(args, context, &base, &page)?,
+    };
     let client = Client::new(&base, token.clone(), messages)?;
     let fix = format!(
         "Update the server to {MIN_SERVER_VERSION} or later. Until then, set MOTHTRAP_URL and MOTHTRAP_TOKEN in the env."
@@ -138,6 +209,17 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
     });
     let text = text(&data);
     Ok(Reply::Text { data, text })
+}
+
+/// The abilities of `--abilities`, with no spaces around them. No abilities
+/// gives `None`, so the server gives each product ability.
+fn abilities(values: &[String]) -> Option<Vec<String>> {
+    let abilities: Vec<String> = values
+        .iter()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .collect();
+    (!abilities.is_empty()).then_some(abilities)
 }
 
 /// The hint of decision D6 on stderr, when the skills of this version are
@@ -207,7 +289,7 @@ fn person_must_act(base: &str, page: &str) -> Error {
         Kind::PersonMustAct,
         "No API token. A person must create a token on the dashboard.",
         format!(
-            "Create a token on {page}. Then send it on the standard input: echo \"$TOKEN\" | mothtrap auth login --url {base} --with-token"
+            "Create a token on {page}. Then send it on the standard input: echo \"$TOKEN\" | mothtrap auth login --url {base} --with-token. On server v0.8.0 or later, a person can also run mothtrap auth login --url {base} --device and approve the login in a browser."
         ),
     )
     .with_next(page)
@@ -243,6 +325,46 @@ mod tests {
         assert!(!error.message().contains("abc"), "{}", error.message());
     }
 
+    fn args(with_token: bool, device: bool) -> LoginArgs {
+        LoginArgs {
+            with_token,
+            device,
+            no_browser: false,
+            name: None,
+            abilities: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_device_login_starts_on_its_own_only_with_a_person_at_the_terminal() {
+        assert_eq!(start_of(&args(false, false), true, true), Start::DeviceOrPrompt);
+        assert_eq!(
+            start_of(&args(false, false), true, false),
+            Start::Token,
+            "--no-input or CI"
+        );
+        assert_eq!(start_of(&args(false, false), false, false), Start::Token, "no terminal");
+        assert_eq!(
+            start_of(&args(true, false), true, true),
+            Start::Token,
+            "--with-token prompts"
+        );
+        assert_eq!(start_of(&args(false, true), false, false), Start::Device);
+        assert_eq!(start_of(&args(false, true), true, true), Start::Device);
+    }
+
+    #[test]
+    fn the_abilities_lose_the_spaces_and_the_empty_items() {
+        let values = [" issues:read".to_owned(), String::new(), "issues:write ".to_owned()];
+
+        assert_eq!(
+            abilities(&values),
+            Some(vec!["issues:read".to_owned(), "issues:write".to_owned()])
+        );
+        assert_eq!(abilities(&[" ".to_owned()]), None);
+        assert_eq!(abilities(&[]), None);
+    }
+
     #[test]
     fn no_token_points_to_the_token_page() {
         let error = person_must_act("https://x.example", "https://x.example/settings/tokens");
@@ -250,5 +372,6 @@ mod tests {
         assert_eq!(error.exit_code(), 15);
         assert_eq!(error.next(), Some("https://x.example/settings/tokens"));
         assert!(error.fix().contains("--with-token"), "{}", error.fix());
+        assert!(error.fix().contains("--device"), "{}", error.fix());
     }
 }
