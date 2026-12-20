@@ -168,13 +168,14 @@ async fn every_check_passes_on_a_healthy_server() {
     assert_eq!(status_of(data, "config_file"), "skip");
     assert_eq!(status_of(data, "git"), "skip");
     let skills = check(data, "skills");
-    assert_eq!(skills["status"], "skip");
+    assert_eq!(skills["status"], "warn");
     assert!(
         skills["message"]
             .as_str()
             .is_some_and(|text| text.contains("not installed")),
         "{skills}"
     );
+    assert_eq!(skills["fix"], "Run mothtrap skills install.");
     for item in data["checks"].as_array().expect("checks") {
         assert!(item["message"].is_string(), "{item}");
         assert!(item.get("fix").is_some(), "{item}");
@@ -442,4 +443,68 @@ async fn the_token_never_shows_with_verbose() {
     assert!(run.stderr.contains("GET"), "{}", run.stderr);
     assert!(!run.stderr.contains("not-real"), "{}", run.stderr);
     assert!(!run.stdout.contains("not-real"), "{}", run.stdout);
+}
+
+// ---- the skills check ----
+
+/// The skills check of a doctor run with no URL. The other checks fail or
+/// skip, but the skills check runs on this computer only.
+fn skills_check(home: &std::path::Path, project: &std::path::Path) -> Value {
+    let run = Cli::new().home_at(home).cwd(project).args(["doctor"]).run_blocking();
+    check(&run.json()["data"], "skills").clone()
+}
+
+fn temp_project() -> tempfile::TempDir {
+    let project = tempfile::tempdir().expect("a temp project");
+    std::fs::create_dir(project.path().join(".git")).expect("a .git folder");
+    project
+}
+
+#[test]
+fn the_skills_check_passes_when_the_skills_are_current() {
+    let home = tempfile::tempdir().expect("a temp home");
+    let project = temp_project();
+    let install = Cli::new()
+        .home_at(home.path())
+        .cwd(project.path())
+        .args(["skills", "install", "--global", "--agent", "claude"])
+        .run_blocking();
+    assert_eq!(install.code, Some(0), "{install:?}");
+
+    let skills = skills_check(home.path(), project.path());
+
+    assert_eq!(skills["status"], "ok", "{skills}");
+    let dir = home.path().join(".claude").join("skills");
+    assert!(
+        skills["message"]
+            .as_str()
+            .is_some_and(|text| text.contains(&*dir.to_string_lossy())),
+        "{skills}"
+    );
+}
+
+#[test]
+fn the_skills_check_warns_when_the_skills_are_outdated() {
+    let home = tempfile::tempdir().expect("a temp home");
+    let project = temp_project();
+    let install = Cli::new()
+        .home_at(home.path())
+        .cwd(project.path())
+        .args(["skills", "install", "--agent", "claude"])
+        .run_blocking();
+    assert_eq!(install.code, Some(0), "{install:?}");
+    let file = project.path().join(".claude/skills/mothtrap/SKILL.md");
+    let text = std::fs::read_to_string(&file).expect("the skill file");
+    let marker = text.rfind("<!-- mothtrap-cli-version:").expect("a marker");
+    let old = mothtrap_cli::skills::stamp(&format!("{}Older text.\n", &text[..marker]), "0.0.1");
+    std::fs::write(&file, old).expect("the old file");
+
+    let skills = skills_check(home.path(), project.path());
+
+    assert_eq!(skills["status"], "warn", "{skills}");
+    assert!(
+        skills["message"].as_str().is_some_and(|text| text.contains("outdated")),
+        "{skills}"
+    );
+    assert_eq!(skills["fix"], "Run mothtrap skills install --agent claude.");
 }

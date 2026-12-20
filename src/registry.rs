@@ -6,14 +6,16 @@
 //! exit codes, and whether the command writes or needs a person.
 //!
 //! `mothtrap commands --json`, the examples of `--help` and the skill
-//! generator (slice C9) read this registry.
+//! generator (`cargo xtask skills`) read this registry.
 
 use clap::builder::PossibleValue;
 use clap::{Arg, ArgAction, CommandFactory};
 use serde_json::{Value, json};
 
 use crate::cli::Cli;
-use crate::commands::{api, auth, completion, describe, doctor, events, issues, projects, releases, sourcemaps};
+use crate::commands::{
+    api, auth, completion, describe, doctor, events, issues, projects, releases, skills, sourcemaps,
+};
 use crate::error::Kind;
 
 /// The facts of one command that clap does not have.
@@ -71,6 +73,11 @@ pub const REGISTRY: &[&Meta] = &[
     &releases::list::META,
     &sourcemaps::upload::META,
     &sourcemaps::list::META,
+    &skills::list::META,
+    &skills::read::META,
+    &skills::install::META,
+    &skills::status::META,
+    &skills::uninstall::META,
     &doctor::META,
     &api::META,
     &describe::META,

@@ -1,6 +1,6 @@
 # mothtrap-cli
 
-`mothtrap` is the client CLI of [Mothtrap](https://github.com/amedina068/mothtrap), the self-hosted error tracker. A developer, a CI job or a coding agent uses it to triage the errors of a Mothtrap instance and to send release data. The CLI will also install agent skills for Claude Code, Codex and Cursor.
+`mothtrap` is the client CLI of [Mothtrap](https://github.com/amedina068/mothtrap), the self-hosted error tracker. A developer, a CI job or a coding agent uses it to triage the errors of a Mothtrap instance and to send release data. The CLI also carries agent skills for Claude Code, Codex and Cursor. It installs them when you ask.
 
 ## Status
 
@@ -13,7 +13,7 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | `mothtrap auth login --url <URL> --with-token` | Check an API token with the server, then store the URL and the token in the user config file with mode 600. `--with-token` reads the token from the standard input. |
 | `mothtrap auth status` | Show the URL, the project, the masked token, the source of each setting and the user of the token. |
 | `mothtrap auth logout` | Remove the stored token of the URL. A second run changes nothing. |
-| `mothtrap doctor` | Check the config file, the URL, the server, the token, the abilities, the project and the clock. |
+| `mothtrap doctor` | Check the config file, the URL, the server, the token, the abilities, the project, the clock and the agent skills. |
 | `mothtrap projects list` | List the projects that the token can see. The default is one page. Add `--all` to get all the pages, `--limit N` to set the page size (1 to 100), or `--cursor C` to start at the `next_cursor` of an earlier page. |
 | `mothtrap projects show [ID\|SLUG]` | Show one project and its connection values. The CLI masks a full server token. Add `--show-secret` to show it. With no argument, the CLI uses `--project`, then `MOTHTRAP_PROJECT`, then `.mothtrap.json`. |
 | `mothtrap issues list` | List the issues of the project. Filter with `--status`, `--level`, `--env`, `--release`, `--tag KEY:VALUE` and `--query`, and set the order with `--sort`. Pages work as in `projects list`: `--all`, `--limit N` and `--cursor C`. |
@@ -29,6 +29,11 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | `mothtrap releases list` | List the releases of the project, newest first. Pages work as in `projects list`. |
 | `mothtrap sourcemaps upload <DIR\|FILE>... --release <VERSION>` | Check the source maps on this computer, then upload them in groups. Add `--url-prefix`, `--dry-run` and `--delete-after`. |
 | `mothtrap sourcemaps list --release <VERSION>` | List the stored source maps of a release. |
+| `mothtrap skills list` | List the agent skills that the binary embeds, with their versions and files. |
+| `mothtrap skills read <NAME> [FILE]` | Print one skill file. It writes nothing, so an agent can read a skill with no install. |
+| `mothtrap skills install` | Write the skills to the agent folders of the project. Add `--global` for the home folder, `--agent` to choose the folders, `--dry-run` to see the files first, and `--force` to replace the files that a person changed. |
+| `mothtrap skills status` | Compare the installed skills with this version, in each agent folder of the project and of the home folder. |
+| `mothtrap skills uninstall` | Remove the skill files that the CLI wrote. The files that a person changed stay. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -110,7 +115,7 @@ Each check has a `status`: `ok`, `warn`, `fail` or `skip`. A warning or a failur
 | `project` | The default project is set, and the token can see it. No default project gives a warning. |
 | `clock` | The clock of this computer and the `Date` header of the server differ by 120 seconds or less. |
 | `git` | The current folder is in a git repository. If it is not, the check skips. |
-| `skills` | The agent skills are installed. This version always reports "not installed", because `skills install` comes in a later version. |
+| `skills` | The agent skills of this version are installed in the project or in the home folder. Skills that are not installed or outdated give a warning, with the `skills install` command in `fix`. |
 
 A warning keeps exit code 0. The first failure sets the exit code: 10 to 13 for the token, 30 to 33 for the server, and 1 for the other checks. `data` is `{url, checks, summary}`. Each check is `{name, status, ok, message, fix}`. `ok` is false only for a failure.
 
@@ -219,6 +224,59 @@ A `413` exits 20 with the code `request_too_large`. It usually comes from a web 
 
 `sourcemaps list --release <VERSION>` finds the id of the release in the release list, then lists its maps. `data` is `{release, items, next_cursor}`. An unknown version exits 21, with `mothtrap releases list` in `next`.
 
+### Agent skills
+
+The binary embeds three agent skills. A skill is a folder with a `SKILL.md` file and reference files. A coding agent reads it to learn the CLI.
+
+| Skill | What it teaches |
+|---|---|
+| `mothtrap` | The login, the settings, the envelope, the exit codes and each command. |
+| `mothtrap-triage` | The loop to fix a production error: list, show, fix, comment and resolve. |
+| `mothtrap-release` | Source maps and releases from CI. |
+
+The CLI writes the skills only when you run `mothtrap skills install`. After `auth login`, the CLI writes a hint on stderr if the skills of this version are not installed.
+
+```sh
+mothtrap skills list
+mothtrap skills read mothtrap-triage
+mothtrap skills install --dry-run
+mothtrap skills install
+mothtrap skills install --global --agent all
+mothtrap skills status
+mothtrap skills uninstall
+```
+
+`skills install` writes to these folders:
+
+| `--agent` | Project folder | Home folder (`--global`) | Read by |
+|---|---|---|---|
+| `claude` | `.claude/skills` | `~/.claude/skills` | Claude Code, Cursor |
+| `agents` (alias `codex`) | `.agents/skills` | `~/.agents/skills` | Codex, Cursor, Gemini CLI and other agents |
+| `cursor` | `.cursor/skills` | `~/.cursor/skills` | Cursor |
+
+- With no `--agent`, the command writes the `claude` and `agents` folders. `all` writes the three folders. A list is also valid, for example `--agent claude,cursor`.
+- The project folder is the nearest folder with `.git`, from the current folder up.
+- The CLI writes each file to a temp file in the same folder, then renames it.
+- `--dry-run` lists the files that the command writes and removes. It writes nothing.
+- `data` is `{dry_run, written, skipped, removed}`. `removed` has the old files of the CLI that this version does not have.
+
+Each skill file ends with a marker line:
+
+```text
+<!-- mothtrap-cli-version: 0.1.0 sha256: <64 hex characters> -->
+```
+
+The hash is the SHA-256 of the text before the marker. The marker tells which files the CLI can change:
+
+- A file with an intact marker of another version is outdated. `skills install` replaces it.
+- A file with a marker and a different hash is a file that a person changed. `skills install` keeps it and exits 3. Add `--force` to replace it.
+- A file with no marker is a file of a person or of another tool. `skills install` keeps it and exits 3. Add `--force` to replace it.
+- `skills uninstall` removes only the files with an intact marker, then the empty skill folders. With no `--agent`, it uses the three agent folders.
+
+`skills status` reads each agent folder of the project and of the home folder. `data` is `{version, state, locations, items}`. `state` is `not_installed`, `current`, `outdated` or `modified`. Each item has `path`, `skill`, `file`, `agent`, `scope` and `state`. The `doctor` check `skills` uses the same scan.
+
+The repo also has the generated skills in [`skills/`](skills/), so `npx skills add amedina068/mothtrap-cli` works with no CLI. `cargo xtask skills` writes this folder from `skills-src/` and the command registry.
+
 ### Global flags
 
 | Flag | Purpose |
@@ -276,14 +334,13 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 | Group | Commands | Purpose |
 |---|---|---|
 | `deploys` | `new` | Record a deploy from CI. |
-| `skills` | `list`, `read`, `install`, `status`, `uninstall` | Show the embedded agent skills, or write them to agent folders. |
 | `mcp` | `connect` | Print or write the MCP config for Claude Code, Codex and Cursor. |
 | `api` | | Call any `/api/v1` route with the stored token. |
 | `commands` | | Describe each command as JSON. |
 | `completion` | | Print the shell completions. |
 | `version` | | Print the CLI version and the lowest server version. |
 
-Each command will print one JSON envelope when stdout is not a terminal, or when you add `--json`. The skills install only when you run `mothtrap skills install`.
+Each command will print one JSON envelope when stdout is not a terminal, or when you add `--json`.
 
 ## Build from source
 

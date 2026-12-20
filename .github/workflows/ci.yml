@@ -44,7 +44,7 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Run Clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   rust-tests:
     name: Rust tests
@@ -63,7 +63,33 @@ jobs:
           shared-key: test
 
       - name: Run the tests
-        run: cargo test --locked
+        run: cargo test --workspace --locked
+
+  # The four skill checks of section 4.3 of the plan. They need no network.
+  # - drift: skills/ is equal to the output of the generator (skills-src/ and
+  #   the command registry).
+  # - format: the frontmatter, the name, the description length, the marker,
+  #   the SKILL.md length and the relative links.
+  # - commands: each mothtrap command in a code block parses with clap.
+  # - secrets: no text looks like an API token or a project key.
+  skills:
+    name: Skill checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: skills
+
+      - name: Run the skill checks
+        run: cargo xtask skills --check
 
   # The minimum Rust version (rust-version in Cargo.toml) builds every
   # target. The job also checks that the toolchain versions agree.
@@ -89,7 +115,7 @@ jobs:
           shared-key: msrv
 
       - name: Check every target
-        run: cargo +"$MSRV_TOOLCHAIN" check --all-targets --locked
+        run: cargo +"$MSRV_TOOLCHAIN" check --workspace --all-targets --locked
 
   # The licenses, the crate sources and the banned crates (deny.toml), and
   # the dependencies that no code uses. cargo-audit (audit.yml) checks the

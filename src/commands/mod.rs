@@ -13,6 +13,7 @@ pub mod issues;
 pub mod me;
 pub mod projects;
 pub mod releases;
+pub mod skills;
 pub mod sourcemaps;
 
 use clap::Args;

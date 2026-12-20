@@ -126,6 +126,8 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
         );
     }
 
+    skills_hint(messages);
+
     let data = json!({
         "url": base,
         "config_file": path.display().to_string(),
@@ -136,6 +138,16 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
     });
     let text = text(&data);
     Ok(Reply::Text { data, text })
+}
+
+/// The hint of decision D6 on stderr, when the skills of this version are
+/// not installed. The CLI never installs them on its own.
+fn skills_hint(messages: output::Messages) {
+    let current = crate::commands::skills::status::summary()
+        .is_ok_and(|summary| summary.state == crate::commands::skills::status::Overall::Current);
+    if !current {
+        messages.info("Hint: run mothtrap skills install to give Claude Code, Codex and Cursor the Mothtrap skills.");
+    }
 }
 
 /// The token from stdin or from the prompt. With no token and no prompt, the

@@ -12,11 +12,13 @@ pub mod error;
 pub mod guard;
 pub mod output;
 pub mod registry;
+pub mod skills;
 
 use std::process::ExitCode;
 
 use crate::cli::{
-    AuthCommand, Command, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand, SourcemapsCommand,
+    AuthCommand, Command, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand, SkillsCommand,
+    SourcemapsCommand,
 };
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
@@ -118,6 +120,16 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
             SourcemapsCommand::List(args) => (
                 &commands::sourcemaps::list::META,
                 block_on(commands::sourcemaps::list::run(args, &context)),
+            ),
+        },
+        Command::Skills { command } => match command {
+            SkillsCommand::List(args) => (&commands::skills::list::META, commands::skills::list::run(args)),
+            SkillsCommand::Read(args) => (&commands::skills::read::META, commands::skills::read::run(args)),
+            SkillsCommand::Install(args) => (&commands::skills::install::META, commands::skills::install::run(args)),
+            SkillsCommand::Status(args) => (&commands::skills::status::META, commands::skills::status::run(args)),
+            SkillsCommand::Uninstall(args) => (
+                &commands::skills::uninstall::META,
+                commands::skills::uninstall::run(args),
             ),
         },
         Command::Doctor(args) => (&commands::doctor::META, block_on(commands::doctor::run(args, &context))),

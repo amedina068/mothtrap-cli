@@ -1,0 +1,4 @@
+# The marker of each skill file holds the SHA-256 of the file text. A CRLF
+# checkout changes the text, so these files always use LF.
+skills/** text eol=lf
+skills-src/** text eol=lf

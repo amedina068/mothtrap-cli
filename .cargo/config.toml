@@ -1,0 +1,4 @@
+# `cargo xtask skills` generates the skills/ folder. `cargo xtask skills --check`
+# runs the skill checks of CI.
+[alias]
+xtask = "run --package xtask --"

@@ -1256,9 +1256,209 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "needs_person": false
     },
     {
+      "name": "skills list",
+      "command": "client.skills.list",
+      "summary": "List the agent skills that this binary embeds, with their versions and files",
+      "usage": "mothtrap skills list [OPTIONS]",
+      "arguments": [],
+      "flags": [],
+      "examples": [
+        "mothtrap skills list",
+        "mothtrap skills list --json"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "{version, items[{name, description, version, files[]}]}",
+      "exit_codes": [
+        0,
+        2
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "skills read",
+      "command": "client.skills.read",
+      "summary": "Print one file of an embedded skill with no install, so an agent can read it",
+      "usage": "mothtrap skills read [OPTIONS] <NAME> [FILE]",
+      "arguments": [
+        {
+          "name": "NAME",
+          "type": "string",
+          "values": [],
+          "required": true,
+          "multiple": false,
+          "help": "The name of the skill, for example mothtrap"
+        },
+        {
+          "name": "FILE",
+          "type": "string",
+          "values": [],
+          "required": false,
+          "multiple": false,
+          "help": "The file in the skill folder, for example references/issues.md. The default is SKILL.md"
+        }
+      ],
+      "flags": [],
+      "examples": [
+        "mothtrap skills read mothtrap",
+        "mothtrap skills read mothtrap-triage references/issues.md"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "{name, file, content}",
+      "exit_codes": [
+        0,
+        2,
+        21
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "skills install",
+      "command": "client.skills.install",
+      "summary": "Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents",
+      "usage": "mothtrap skills install [OPTIONS]",
+      "arguments": [],
+      "flags": [
+        {
+          "name": "--global",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Use the skill folders in the home folder, for example ~/.claude/skills. Without it, the CLI uses the project: the nearest folder with .git"
+        },
+        {
+          "name": "--agent",
+          "short": null,
+          "value_name": "AGENT",
+          "type": "enum",
+          "values": [
+            "claude",
+            "agents",
+            "cursor",
+            "all"
+          ],
+          "default": null,
+          "required": false,
+          "help": "The agent folders, as a list: claude (.claude/skills), agents (.agents/skills, for Codex, Cursor, Gemini CLI and more), cursor (.cursor/skills) or all"
+        },
+        {
+          "name": "--force",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Also replace the skill files that a person changed, and the files with no mothtrap-cli marker"
+        },
+        {
+          "name": "--dry-run",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "List the files that the command writes and removes. Write nothing"
+        }
+      ],
+      "examples": [
+        "mothtrap skills install",
+        "mothtrap skills install --global --agent all",
+        "mothtrap skills install --agent claude --dry-run"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "{dry_run, written[{path}], skipped[{path, reason}], removed[{path}]}",
+      "exit_codes": [
+        0,
+        2,
+        3,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
+      "name": "skills status",
+      "command": "client.skills.status",
+      "summary": "Compare the installed skills with this version in each agent folder of the project and of the home folder",
+      "usage": "mothtrap skills status [OPTIONS]",
+      "arguments": [],
+      "flags": [],
+      "examples": [
+        "mothtrap skills status",
+        "mothtrap skills status --json"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "{version, state, locations[{agent, scope, dir, state}], items[{path, skill, file, agent, scope, state}]}",
+      "exit_codes": [
+        0,
+        2,
+        40
+      ],
+      "writes": false,
+      "needs_person": false
+    },
+    {
+      "name": "skills uninstall",
+      "command": "client.skills.uninstall",
+      "summary": "Remove the skill files that the CLI wrote. Files that a person changed stay. The default agents are all three",
+      "usage": "mothtrap skills uninstall [OPTIONS]",
+      "arguments": [],
+      "flags": [
+        {
+          "name": "--global",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Use the skill folders in the home folder, for example ~/.claude/skills. Without it, the CLI uses the project: the nearest folder with .git"
+        },
+        {
+          "name": "--agent",
+          "short": null,
+          "value_name": "AGENT",
+          "type": "enum",
+          "values": [
+            "claude",
+            "agents",
+            "cursor",
+            "all"
+          ],
+          "default": null,
+          "required": false,
+          "help": "The agent folders, as a list: claude (.claude/skills), agents (.agents/skills, for Codex, Cursor, Gemini CLI and more), cursor (.cursor/skills) or all"
+        }
+      ],
+      "examples": [
+        "mothtrap skills uninstall",
+        "mothtrap skills uninstall --global --agent claude"
+      ],
+      "endpoint": null,
+      "ability": null,
+      "data": "{items[{path, skill, file, agent, scope, state}]}",
+      "exit_codes": [
+        0,
+        2,
+        40
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
       "name": "doctor",
       "command": "client.doctor",
-      "summary": "Check the URL, the server, the token, the abilities, the project and the clock of this computer",
+      "summary": "Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer",
       "usage": "mothtrap doctor [OPTIONS]",
       "arguments": [],
       "flags": [],

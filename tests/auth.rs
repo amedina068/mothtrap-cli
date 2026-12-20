@@ -72,6 +72,44 @@ fn write_config(home: &Path, text: &str) {
 // ---- auth login ----
 
 #[tokio::test]
+async fn login_hints_at_skills_install_on_stderr_only() {
+    let server = MockServer::start().await;
+    mount_me(&server).await;
+
+    let run = Cli::new()
+        .args(["auth", "login", "--url", &server.uri(), "--with-token"])
+        .stdin(&format!("{TOKEN}\n"))
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    let hints = run
+        .stderr
+        .lines()
+        .filter(|line| line.contains("mothtrap skills install"))
+        .count();
+    assert_eq!(hints, 1, "{}", run.stderr);
+    assert!(!run.stdout.contains("skills"), "{}", run.stdout);
+    let data = &run.json()["data"];
+    assert!(data.get("hint").is_none(), "{data}");
+}
+
+#[tokio::test]
+async fn login_with_quiet_gives_no_hint() {
+    let server = MockServer::start().await;
+    mount_me(&server).await;
+
+    let run = Cli::new()
+        .args(["auth", "login", "--url", &server.uri(), "--with-token", "--quiet"])
+        .stdin(&format!("{TOKEN}\n"))
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert!(!run.stderr.contains("skills install"), "{}", run.stderr);
+}
+
+#[tokio::test]
 async fn login_checks_the_token_and_stores_it_with_mode_600() {
     let server = MockServer::start().await;
     mount_me(&server).await;

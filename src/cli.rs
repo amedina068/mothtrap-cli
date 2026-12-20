@@ -22,6 +22,11 @@ use crate::commands::issues::unresolve::UnresolveArgs;
 use crate::commands::projects::list::ListArgs;
 use crate::commands::projects::show::ShowArgs;
 use crate::commands::releases::list::ListArgs as ReleasesListArgs;
+use crate::commands::skills::install::InstallArgs;
+use crate::commands::skills::list::ListArgs as SkillsListArgs;
+use crate::commands::skills::read::ReadArgs;
+use crate::commands::skills::status::StatusArgs as SkillsStatusArgs;
+use crate::commands::skills::uninstall::UninstallArgs;
 use crate::commands::sourcemaps::list::ListArgs as SourcemapsListArgs;
 use crate::commands::sourcemaps::upload::UploadArgs;
 use crate::config::Secret;
@@ -136,7 +141,13 @@ pub enum Command {
         command: SourcemapsCommand,
     },
 
-    /// Check the URL, the server, the token, the abilities, the project and the clock of this computer.
+    /// List, print and install the agent skills for Claude Code, Codex and Cursor. The binary embeds them.
+    Skills {
+        #[command(subcommand)]
+        command: SkillsCommand,
+    },
+
+    /// Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer.
     Doctor(DoctorArgs),
 
     /// Call any /api/v1 route with the token. The data is the answer body.
@@ -225,4 +236,23 @@ pub enum SourcemapsCommand {
 
     /// List the stored source maps of a release.
     List(SourcemapsListArgs),
+}
+
+/// The commands of `mothtrap skills`.
+#[derive(Debug, Subcommand)]
+pub enum SkillsCommand {
+    /// List the agent skills that this binary embeds, with their versions and files.
+    List(SkillsListArgs),
+
+    /// Print one file of an embedded skill with no install, so an agent can read it.
+    Read(ReadArgs),
+
+    /// Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents.
+    Install(InstallArgs),
+
+    /// Compare the installed skills with this version in each agent folder of the project and of the home folder.
+    Status(SkillsStatusArgs),
+
+    /// Remove the skill files that the CLI wrote. Files that a person changed stay. The default agents are all three.
+    Uninstall(UninstallArgs),
 }
