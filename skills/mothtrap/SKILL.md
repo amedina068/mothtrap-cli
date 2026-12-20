@@ -10,7 +10,7 @@ metadata:
 
 `mothtrap` is the client CLI of Mothtrap, the self-hosted error tracker. It calls the REST API of one Mothtrap instance with an API token. This skill is for mothtrap-cli 0.1.0.
 
-For the fix loop of one issue, read the `mothtrap-triage` skill. For source maps and releases in CI, read the `mothtrap-release` skill.
+For the fix loop of one issue, read the `mothtrap-triage` skill. For source maps, releases and deploys in CI, read the `mothtrap-release` skill.
 
 ## Rules
 
@@ -158,6 +158,12 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 
 | Command | Summary |
 |---|---|
+| `mothtrap deploys new` | Record a deploy of a release to an environment. A retry with the same --id records no second deploy. |
+
+The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/deploys.md](references/deploys.md).
+
+| Command | Summary |
+|---|---|
 | `mothtrap skills list` | List the agent skills that this binary embeds, with their versions and files. |
 | `mothtrap skills read` | Print one file of an embedded skill with no install, so an agent can read it. |
 | `mothtrap skills install` | Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents. |
@@ -174,4 +180,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap completion` | Print the shell completion script for bash, zsh, fish or PowerShell. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/tools.md](references/tools.md).
-<!-- mothtrap-cli-version: 0.1.0 sha256: 98d040ea227ed40356e46b08984bce2eb4889607709769deb9bade3072ca1d5a -->
+<!-- mothtrap-cli-version: 0.1.0 sha256: 70ead257223d76d645c2860d252c3e0331dcb11fb25177d198c55959888daa89 -->

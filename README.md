@@ -29,6 +29,7 @@ This project is in early development. No release exists yet. [docs/PLAN.md](docs
 | `mothtrap releases list` | List the releases of the project, newest first. Pages work as in `projects list`. |
 | `mothtrap sourcemaps upload <DIR\|FILE>... --release <VERSION>` | Check the source maps on this computer, then upload them in groups. Add `--url-prefix`, `--dry-run` and `--delete-after`. |
 | `mothtrap sourcemaps list --release <VERSION>` | List the stored source maps of a release. |
+| `mothtrap deploys new --release <VERSION> --env <ENV>` | Record a deploy. The commit and the repository come from the flags, the CI env or git. Add `--id` and `--dry-run`. |
 | `mothtrap skills list` | List the agent skills that the binary embeds, with their versions and files. |
 | `mothtrap skills read <NAME> [FILE]` | Print one skill file. It writes nothing, so an agent can read a skill with no install. |
 | `mothtrap skills install` | Write the skills to the agent folders of the project. Add `--global` for the home folder, `--agent` to choose the folders, `--dry-run` to see the files first, and `--force` to replace the files that a person changed. |
@@ -56,6 +57,7 @@ git log -1 --format=%B | mothtrap issues comment MOTH-123 --body -
 mothtrap events list MOTH-123 --limit 5
 mothtrap releases list --project shop
 mothtrap sourcemaps upload public/build/assets --release "$(git rev-parse HEAD)" --url-prefix '~/build/assets/' --delete-after
+mothtrap deploys new --release "$(git rev-parse HEAD)" --env production
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
 mothtrap commands --json
@@ -224,6 +226,41 @@ A `413` exits 20 with the code `request_too_large`. It usually comes from a web 
 
 `sourcemaps list --release <VERSION>` finds the id of the release in the release list, then lists its maps. `data` is `{release, items, next_cursor}`. An unknown version exits 21, with `mothtrap releases list` in `next`.
 
+### Deploys
+
+`deploys new` records a deploy of a release in an environment. Run it in CI after the new release is live. The token needs the `releases:write` ability. The command needs Mothtrap server v0.7.0 or later.
+
+```sh
+mothtrap deploys new --release "$GITHUB_SHA" --env production
+mothtrap deploys new --release shop@2.4.1 --env staging --project 3 --dry-run
+```
+
+The CLI sends `POST /api/v1/projects/{project}/releases/{version}/deploys`. It URL-encodes the version, so `shop@1.0+build/7` becomes `shop%401.0%2Bbuild%2F7`. The server creates the release if it does not exist.
+
+The CLI finds the commit SHA and the repository in this order. Each value comes from the first source that has it:
+
+1. The flags `--commit` and `--repository`. A flag always wins, and the CLI sends it as it is.
+2. The CI env: `GITHUB_SHA`, `CI_COMMIT_SHA`, `BITBUCKET_COMMIT` and `CIRCLE_SHA1` for the SHA. `GITHUB_REPOSITORY`, `CI_PROJECT_PATH`, `BITBUCKET_REPO_FULL_NAME`, and `CIRCLE_PROJECT_USERNAME` with `CIRCLE_PROJECT_REPONAME` for the repository.
+3. git: `git rev-parse HEAD`, and `owner/name` from the URL of the `origin` remote. The CLI reads the https, ssh and `git@host:owner/name` forms of each host.
+
+A value from the env or from git must obey the rules of the server: a SHA of 7 to 40 hex characters, and a repository of the form `owner/name`. Else the CLI writes a warning and does not send the value. For example, a GitLab subgroup (`group/sub/name`) gives no repository. With no git and no CI env, the deploy has no commit. A repository needs a SHA. Thus `--repository` with no SHA from any source exits 2.
+
+Each deploy has an `id` (a UUID). A second request with the same id records no second deploy. With no `--id`, the CLI makes a UUID v4 for the run. A retry after a `429` sends the same id. `data.client_id` holds the id, also when the command fails. To retry a failed run, add `--id <client_id>` to the same command.
+
+- `--dry-run` prints the method, the path and the body. It sends nothing and needs no URL and no token.
+- `--deploy-url` is the link to the deploy, for example the CI run. The global `--url` flag is the URL of the instance, so the deploy link has another name.
+
+`data` is `{deploy, created, client_id, dry_run, sources, request}`:
+
+- `deploy` is the deploy from the server: `id`, `client_id`, `release`, `environment`, `deployed_at`, `started_at`, `finished_at`, `commit {sha, repository, url}`, `name` and `url`. It is null for a dry run, and when the command fails.
+- `created` is true for a new deploy (HTTP 201) and false for a replay with the same id (HTTP 200). Both exit 0.
+- `sources` tells where the commit and the repository came from: `flag`, the name of the env variable, `git`, or null.
+- `request` is `{method, path, body}`.
+
+A `422` exits 20, with one item for each field. Each item names the flag, for example `commit.sha (--commit): ...`.
+
+A `404` has two causes. If the server is older than v0.7.0, the route does not exist, and the CLI exits 33 with the minimum server version. If the project does not exist, the CLI exits 21. The CLI reads the server version from the `Mothtrap-Version` header of the answer. With no header, it reads `GET /api/v1/me`. A `404` on `/me` also means a server older than v0.7.0.
+
 ### Agent skills
 
 The binary embeds three agent skills. A skill is a folder with a `SKILL.md` file and reference files. A coding agent reads it to learn the CLI.
@@ -232,7 +269,7 @@ The binary embeds three agent skills. A skill is a folder with a `SKILL.md` file
 |---|---|
 | `mothtrap` | The login, the settings, the envelope, the exit codes and each command. |
 | `mothtrap-triage` | The loop to fix a production error: list, show, fix, comment and resolve. |
-| `mothtrap-release` | Source maps and releases from CI. |
+| `mothtrap-release` | Source maps, releases and deploys from CI. |
 
 The CLI writes the skills only when you run `mothtrap skills install`. After `auth login`, the CLI writes a hint on stderr if the skills of this version are not installed.
 
@@ -333,7 +370,6 @@ The other commands of v0.1.0, from section 3.3 of the plan:
 
 | Group | Commands | Purpose |
 |---|---|---|
-| `deploys` | `new` | Record a deploy from CI. |
 | `mcp` | `connect` | Print or write the MCP config for Claude Code, Codex and Cursor. |
 | `api` | | Call any `/api/v1` route with the stored token. |
 | `commands` | | Describe each command as JSON. |

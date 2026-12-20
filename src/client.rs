@@ -465,6 +465,28 @@ fn form_encode(text: &str) -> String {
     encoded
 }
 
+/// The text as one path segment: each byte other than a letter, a digit or
+/// `-._~` is `%XX`. Thus `shop@1.0+b/7` gives `shop%401.0%2Bb%2F7`. A segment
+/// of `.` or `..` is encoded too, so the URL parser does not remove it.
+pub fn path_segment(text: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    if text == "." || text == ".." {
+        return "%2E".repeat(text.len());
+    }
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => encoded.push(char::from(byte)),
+            other => {
+                encoded.push('%');
+                encoded.push(char::from(HEX[usize::from(other >> 4)]));
+                encoded.push(char::from(HEX[usize::from(other & 0x0F)]));
+            }
+        }
+    }
+    encoded
+}
+
 /// Checks the instance URL and removes the trailing slash.
 pub fn base_url(url: &str) -> Result<String, Error> {
     let invalid = |reason: &str| {
@@ -658,6 +680,17 @@ mod tests {
             ),
             "/x?level%5B%5D=error&query=card+declined+%26+more&tag=a%3Ab%2F%C3%A9"
         );
+    }
+
+    #[test]
+    fn path_segment_encodes_each_reserved_byte() {
+        assert_eq!(path_segment("shop@1.0.0+build/7"), "shop%401.0.0%2Bbuild%2F7");
+        assert_eq!(path_segment("release candidate"), "release%20candidate");
+        assert_eq!(path_segment("v1.2.3-rc_1~x"), "v1.2.3-rc_1~x");
+        assert_eq!(path_segment("a?b#c%d"), "a%3Fb%23c%25d");
+        assert_eq!(path_segment(".."), "%2E%2E");
+        assert_eq!(path_segment("."), "%2E");
+        assert_eq!(path_segment("é"), "%C3%A9");
     }
 
     #[test]

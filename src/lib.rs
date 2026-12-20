@@ -17,8 +17,8 @@ pub mod skills;
 use std::process::ExitCode;
 
 use crate::cli::{
-    AuthCommand, Command, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand, SkillsCommand,
-    SourcemapsCommand,
+    AuthCommand, Command, DeploysCommand, EventsCommand, GlobalArgs, IssuesCommand, ProjectsCommand, ReleasesCommand,
+    SkillsCommand, SourcemapsCommand,
 };
 use crate::commands::{Context, Reply};
 use crate::config::Flags;
@@ -120,6 +120,12 @@ pub fn execute(command: &Command, global: GlobalArgs) -> ExitCode {
             SourcemapsCommand::List(args) => (
                 &commands::sourcemaps::list::META,
                 block_on(commands::sourcemaps::list::run(args, &context)),
+            ),
+        },
+        Command::Deploys { command } => match command {
+            DeploysCommand::New(args) => (
+                &commands::deploys::new::META,
+                block_on(commands::deploys::new::run(args, &context)),
             ),
         },
         Command::Skills { command } => match command {

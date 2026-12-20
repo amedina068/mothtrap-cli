@@ -1256,6 +1256,141 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "needs_person": false
     },
     {
+      "name": "deploys new",
+      "command": "client.deploys.new",
+      "summary": "Record a deploy of a release to an environment. A retry with the same --id records no second deploy",
+      "usage": "mothtrap deploys new [OPTIONS] --release <VERSION> --env <ENV>",
+      "arguments": [],
+      "flags": [
+        {
+          "name": "--release",
+          "short": null,
+          "value_name": "VERSION",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": true,
+          "help": "The release of the deploy. It must be the release that the SDK sends, for example the commit SHA. The server creates the release if it does not exist"
+        },
+        {
+          "name": "--env",
+          "short": null,
+          "value_name": "ENV",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": true,
+          "help": "The environment of the deploy, for example production. 1 to 64 characters"
+        },
+        {
+          "name": "--commit",
+          "short": null,
+          "value_name": "SHA",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The commit SHA of the deploy: 7 to 40 hex characters. Default: the CI env (GITHUB_SHA, CI_COMMIT_SHA), then git rev-parse HEAD"
+        },
+        {
+          "name": "--repository",
+          "short": null,
+          "value_name": "OWNER/NAME",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The repository as owner/name. Default: the CI env (GITHUB_REPOSITORY, CI_PROJECT_PATH), then the origin remote of git"
+        },
+        {
+          "name": "--name",
+          "short": null,
+          "value_name": "NAME",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "A name for the deploy, for example the CI job. 1 to 200 characters"
+        },
+        {
+          "name": "--deploy-url",
+          "short": null,
+          "value_name": "URL",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "A link to the deploy, for example the CI run: an http or https URL. The global --url flag is the instance URL"
+        },
+        {
+          "name": "--started-at",
+          "short": null,
+          "value_name": "TIME",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The start time of the deploy in RFC 3339, for example 2026-12-19T10:00:00Z"
+        },
+        {
+          "name": "--finished-at",
+          "short": null,
+          "value_name": "TIME",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The end time of the deploy in RFC 3339. The server uses it as the deploy time"
+        },
+        {
+          "name": "--id",
+          "short": null,
+          "value_name": "UUID",
+          "type": "string",
+          "values": [],
+          "default": null,
+          "required": false,
+          "help": "The id of the deploy: a UUID. Default: a new UUID v4. A second request with the same id records no second deploy"
+        },
+        {
+          "name": "--dry-run",
+          "short": null,
+          "value_name": null,
+          "type": "bool",
+          "values": [],
+          "default": false,
+          "required": false,
+          "help": "Print the request (the method, the path and the body) and send nothing. It needs no URL and no token"
+        }
+      ],
+      "examples": [
+        "mothtrap deploys new --release \"$GITHUB_SHA\" --env production",
+        "mothtrap deploys new --release shop@2.4.1 --env staging --project 3 --dry-run",
+        "mothtrap deploys new --release shop@2.4.1 --env production --id 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f --name \"forge #123\""
+      ],
+      "endpoint": "POST /api/v1/projects/{project}/releases/{version}/deploys (JSON: id, environment, commit{sha, repository}, name, url, started_at, finished_at). The CLI URL-encodes the version. The server creates the release if it does not exist.",
+      "ability": "releases:write",
+      "data": "{deploy{id, client_id, release, environment, deployed_at, started_at, finished_at, commit{sha, repository, url}, name, url}, created, client_id, dry_run, sources{commit, repository}, request{method, path, body}}",
+      "exit_codes": [
+        0,
+        1,
+        2,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        22,
+        30,
+        31,
+        32,
+        33
+      ],
+      "writes": true,
+      "needs_person": false
+    },
+    {
       "name": "skills list",
       "command": "client.skills.list",
       "summary": "List the agent skills that this binary embeds, with their versions and files",

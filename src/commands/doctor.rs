@@ -18,7 +18,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 
 use crate::client::{self, Client};
-use crate::commands::me::{self, MIN_SERVER_VERSION};
+use crate::commands::me::{self, MIN_SERVER_VERSION, parse_version};
 use crate::commands::skills::status::{self as skills_status, Overall};
 use crate::commands::{Context, Reply, auth, projects};
 use crate::config::{self, Settings, UserConfig};
@@ -764,22 +764,6 @@ fn text(checks: &[Check]) -> String {
         count(checks, Status::Skip)
     ));
     lines.join("\n")
-}
-
-/// The major, minor and patch numbers of a version such as `0.7.0`,
-/// `v0.7.1` or `0.7.0-beta.1`. The pre-release part does not count, so a
-/// beta of v0.7.0 has the routes of v0.7.0.
-fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
-    let text = text.trim().trim_start_matches('v');
-    let core = text.split(['-', '+']).next()?;
-    let mut parts = core.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch = parts.next().map_or(Some(0), |part| part.parse().ok())?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some((major, minor, patch))
 }
 
 /// The seconds since 1970 now, in UTC.

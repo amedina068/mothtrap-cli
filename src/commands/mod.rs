@@ -6,6 +6,7 @@
 pub mod api;
 pub mod auth;
 pub mod completion;
+pub mod deploys;
 pub mod describe;
 pub mod doctor;
 pub mod events;
