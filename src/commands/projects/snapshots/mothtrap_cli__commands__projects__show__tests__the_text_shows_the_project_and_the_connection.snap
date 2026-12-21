@@ -15,5 +15,3 @@ Connection
   Server key:      mts_••••abcd
   Browser key:     mtp_browser
   Allowed origins: https://shop.example.com, https://www.shop.example.com
-  Sentry DSN:      -
-  Rollbar token:   abcd••••

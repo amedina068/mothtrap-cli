@@ -31,7 +31,7 @@ pub const META: Meta = Meta {
     data: concat!(
         "{project{id, organization_id, name, slug, platform, event_retention_days, ",
         "rate_limit_per_minute, grouping_version, created_at}, ",
-        "connection{id, name, slug, dsn, rollbar{endpoint, item_url, access_token, access_token_masked}, ",
+        "connection{id, name, slug, ",
         "mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}"
     ),
     exit_codes: &[
@@ -63,13 +63,17 @@ pub struct ShowArgs {
     #[arg(value_name = "ID|SLUG")]
     pub project: Option<String>,
 
-    /// Show a full server token of the connection. Without this flag, the CLI masks it.
+    /// Show a full server key of the connection. Without this flag, the CLI masks it.
     #[arg(long)]
     pub show_secret: bool,
 }
 
 /// The characters at the start of a masked key that stay visible, as on the server.
 const VISIBLE_CHARACTERS: usize = 4;
+
+/// The connection fields of the Sentry and Rollbar support that server v0.9.0
+/// removed. Server v0.8.0 and older send them. The CLI ignores them.
+const REMOVED_FIELDS: [&str; 2] = ["dsn", "rollbar"];
 
 /// Runs the command. The data is `{project, connection}`.
 pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
@@ -95,6 +99,7 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
         }
     };
     let mut connection = project.remove("connection").unwrap_or(Value::Null);
+    drop_removed_fields(&mut connection);
     if !args.show_secret {
         mask_secrets(&mut connection);
     }
@@ -108,16 +113,19 @@ pub async fn run(args: &ShowArgs, context: &Context) -> Result<Reply, Error> {
     }
 }
 
-/// Masks each full server token of the connection. The server sends the full
-/// Rollbar `post_server_item` token to an owner or an admin with a
-/// `projects:write` token. The CLI shows it only with `--show-secret`.
-fn mask_secrets(connection: &mut Value) {
-    if let Some(rollbar) = connection.get_mut("rollbar").and_then(Value::as_object_mut)
-        && rollbar.get("access_token_masked") != Some(&Value::Bool(true))
-        && mask_string(rollbar, "access_token")
-    {
-        rollbar.insert("access_token_masked".to_owned(), Value::Bool(true));
+/// Removes the fields of the removed Sentry and Rollbar support. Thus a
+/// full Rollbar token of an old server never goes to the output.
+fn drop_removed_fields(connection: &mut Value) {
+    if let Some(object) = connection.as_object_mut() {
+        for name in REMOVED_FIELDS {
+            object.remove(name);
+        }
     }
+}
+
+/// Masks each full server key of the connection. The CLI shows a full key
+/// only with `--show-secret`.
+fn mask_secrets(connection: &mut Value) {
     for name in ["mothtrap", "rustybar"] {
         if let Some(keys) = connection.get_mut(name).and_then(Value::as_object_mut) {
             mask_string(keys, "server_key");
@@ -125,14 +133,10 @@ fn mask_secrets(connection: &mut Value) {
     }
 }
 
-/// Masks the string at `key`. Returns true when a string was there.
-fn mask_string(object: &mut Map<String, Value>, key: &str) -> bool {
-    match object.get_mut(key) {
-        Some(Value::String(text)) => {
-            *text = mask(text);
-            true
-        }
-        _ => false,
+/// Masks the string at `key`, if there is one.
+fn mask_string(object: &mut Map<String, Value>, key: &str) {
+    if let Some(Value::String(text)) = object.get_mut(key) {
+        *text = mask(text);
     }
 }
 
@@ -179,8 +183,6 @@ fn text(data: &Value) -> String {
         ("Server key", server_key),
         ("Browser key", output::cell(&mothtrap["browser_key"])),
         ("Allowed origins", origins),
-        ("Sentry DSN", output::cell(&connection["dsn"])),
-        ("Rollbar token", output::cell(&connection["rollbar"]["access_token"])),
     ];
 
     let mut lines = vec![format!(
@@ -223,8 +225,6 @@ mod tests {
                 "id": 3,
                 "name": "Shop",
                 "slug": "shop",
-                "dsn": null,
-                "rollbar": {"access_token": "abcd••••", "access_token_masked": true},
                 "mothtrap": {
                     "url": "https://errors.example.com",
                     "server_key": null,
@@ -242,9 +242,8 @@ mod tests {
     }
 
     #[test]
-    fn a_full_server_token_is_masked() {
+    fn a_full_server_key_is_masked() {
         let mut connection = json!({
-            "rollbar": {"access_token": "0123456789", "access_token_masked": false},
             "mothtrap": {"server_key": "mts_not-a-real-key"},
             "rustybar": {"server_key": null},
         });
@@ -254,7 +253,6 @@ mod tests {
         assert_eq!(
             connection,
             json!({
-                "rollbar": {"access_token": "0123••••••", "access_token_masked": true},
                 "mothtrap": {"server_key": "mts_••••••••••••••"},
                 "rustybar": {"server_key": null},
             })
@@ -262,12 +260,15 @@ mod tests {
     }
 
     #[test]
-    fn a_masked_token_stays_as_the_server_sent_it() {
-        let mut connection = json!({"rollbar": {"access_token": "abcd••••", "access_token_masked": true}});
-        let before = connection.clone();
+    fn the_fields_of_an_old_server_are_removed() {
+        let mut connection = json!({
+            "slug": "shop",
+            "dsn": "https://public@errors.example.com/3",
+            "rollbar": {"access_token": "0123456789", "access_token_masked": false},
+        });
 
-        mask_secrets(&mut connection);
+        drop_removed_fields(&mut connection);
 
-        assert_eq!(connection, before);
+        assert_eq!(connection, json!({"slug": "shop"}));
     }
 }
