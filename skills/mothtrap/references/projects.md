@@ -40,7 +40,7 @@ Show one project by id or slug, with its connection values and masked keys.
 - Changes data: no
 - Can stop so that a person acts (exit 15): no
 - Exit codes: `0`, `1`, `2`, `10`, `11`, `12`, `21`, `22`, `30`, `31`, `32`, `33`, `40`
-- JSON `data`: `{project{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}, connection{id, name, slug, dsn, rollbar{endpoint, item_url, access_token, access_token_masked}, mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}`
+- JSON `data`: `{project{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}, connection{id, name, slug, mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}`
 
 Arguments:
 
@@ -52,7 +52,7 @@ Flags:
 
 | Flag | Value | Default | Help |
 |---|---|---|---|
-| `--show-secret` | none | off | Show a full server token of the connection. Without this flag, the CLI masks it. |
+| `--show-secret` | none | off | Show a full server key of the connection. Without this flag, the CLI masks it. |
 
 Examples:
 
@@ -62,4 +62,4 @@ mothtrap projects show shop
 mothtrap projects show acme/shop
 mothtrap projects show --fields id,slug,connection
 ```
-<!-- mothtrap-cli-version: 0.2.0 sha256: d8c8785273bec54ccbb5a7b4c7ae5b1218b409c806d48f62bb3ac0a039dfb167 -->
+<!-- mothtrap-cli-version: 0.2.0 sha256: 7e1c6cd53d70de472d4177c47c419d2f137948cadfe8e36b4a0f9c62cf5ccd0b -->

@@ -1,6 +1,6 @@
 ---
 name: mothtrap
-description: Mothtrap error tracker CLI (`mothtrap`). Reads and changes the issues, events, stack traces, releases, source maps and deploys of a self-hosted Mothtrap instance. Use when the user names Mothtrap, an error tracker, production errors or exceptions, a Sentry or Rollbar SDK that reports to Mothtrap, or the setup of a Mothtrap API token, agent skills or MCP client. Read it before any mothtrap command.
+description: Mothtrap error tracker CLI (`mothtrap`). Reads and changes the issues, events, stack traces, releases, source maps and deploys of a self-hosted Mothtrap instance. Use when the user names Mothtrap, an error tracker, production errors or exceptions, a Mothtrap SDK, or the setup of a Mothtrap API token, agent skills or MCP client. Read it before any mothtrap command.
 metadata:
   author: mothtrap
   mothtrap-cli-version: {{version}}

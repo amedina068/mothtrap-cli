@@ -53,13 +53,6 @@ fn detail(id: u64, organization_id: u64, slug: &str) -> Value {
         "id": id,
         "name": format!("Project {slug}"),
         "slug": slug,
-        "dsn": null,
-        "rollbar": {
-            "endpoint": "https://errors.example.com/api/1/",
-            "item_url": "https://errors.example.com/api/1/item/",
-            "access_token": "abcd••••••••••••••••••••••••••••",
-            "access_token_masked": true,
-        },
         "mothtrap": mothtrap,
         "rustybar": mothtrap,
     });
@@ -378,11 +371,10 @@ async fn show_fields_apply_to_the_project() {
 }
 
 #[tokio::test]
-async fn show_masks_a_full_server_token_unless_show_secret() {
+async fn show_masks_a_full_server_key_unless_show_secret() {
     let server = MockServer::start().await;
     let mut body = detail(3, 2, "gamma");
-    body["data"]["connection"]["rollbar"]["access_token"] = json!("0123456789abcdef0123456789abcdef");
-    body["data"]["connection"]["rollbar"]["access_token_masked"] = json!(false);
+    body["data"]["connection"]["mothtrap"]["server_key"] = json!("mts_0123456789abcdef0123456789abcdef");
     Mock::given(path("/api/v1/projects/3"))
         .respond_with(ok(&body))
         .mount(&server)
@@ -399,12 +391,43 @@ async fn show_masks_a_full_server_token_unless_show_secret() {
         .run()
         .await;
 
-    let rollbar = &masked.json()["data"]["connection"]["rollbar"];
-    assert_eq!(rollbar["access_token"], "0123••••••••••••••••••••••••••••");
-    assert_eq!(rollbar["access_token_masked"], true);
+    let key = &masked.json()["data"]["connection"]["mothtrap"]["server_key"];
+    assert_eq!(key, "mts_••••••••••••••••••••••••••••••••");
     assert!(!masked.stdout.contains("456789abcdef"), "{}", masked.stdout);
-    let rollbar = &shown.json()["data"]["connection"]["rollbar"];
-    assert_eq!(rollbar["access_token"], "0123456789abcdef0123456789abcdef");
+    let key = &shown.json()["data"]["connection"]["mothtrap"]["server_key"];
+    assert_eq!(key, "mts_0123456789abcdef0123456789abcdef");
+}
+
+/// Server v0.8.0 and older send `dsn` and `rollbar` in the connection, with a
+/// full Rollbar token for an owner. The CLI does not show them.
+#[tokio::test]
+async fn show_ignores_the_sentry_and_rollbar_fields_of_an_old_server() {
+    let server = MockServer::start().await;
+    let mut body = detail(3, 2, "gamma");
+    body["data"]["connection"]["dsn"] = json!("https://public@errors.example.com/3");
+    body["data"]["connection"]["rollbar"] = json!({
+        "endpoint": "https://errors.example.com/api/1/",
+        "item_url": "https://errors.example.com/api/1/item/",
+        "access_token": "0123456789abcdef0123456789abcdef",
+        "access_token_masked": false,
+    });
+    Mock::given(path("/api/v1/projects/3"))
+        .respond_with(ok(&body))
+        .mount(&server)
+        .await;
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(["projects", "show", "3", "--show-secret"])
+        .run()
+        .await;
+
+    let connection = &run.json()["data"]["connection"];
+    assert!(connection.get("dsn").is_none(), "{connection}");
+    assert!(connection.get("rollbar").is_none(), "{connection}");
+    assert_eq!(connection["slug"], "gamma");
+    assert!(!run.stdout.contains("456789abcdef"), "{}", run.stdout);
+    assert!(!run.stdout.contains("public@"), "{}", run.stdout);
 }
 
 #[tokio::test]

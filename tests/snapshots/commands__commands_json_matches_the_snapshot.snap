@@ -419,7 +419,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "values": [],
           "default": false,
           "required": false,
-          "help": "Show a full server token of the connection. Without this flag, the CLI masks it"
+          "help": "Show a full server key of the connection. Without this flag, the CLI masks it"
         }
       ],
       "examples": [
@@ -430,7 +430,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       ],
       "endpoint": "GET /api/v1/projects/{project}. A server older than v0.8.0 gets the project id: the CLI finds a slug in GET /api/v1/projects.",
       "ability": "projects:read",
-      "data": "{project{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}, connection{id, name, slug, dsn, rollbar{endpoint, item_url, access_token, access_token_masked}, mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}",
+      "data": "{project{id, organization_id, name, slug, platform, event_retention_days, rate_limit_per_minute, grouping_version, created_at}, connection{id, name, slug, mothtrap{url, server_key, server_key_hint, browser_key, browser_key_allowed_origins}, rustybar}}",
       "exit_codes": [
         0,
         1,
