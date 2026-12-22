@@ -17,7 +17,7 @@ Each method installs the same binary, `mothtrap`.
 | Homebrew | `brew install amedina068/tap/mothtrap` | Later (stable releases only) |
 | cargo binstall | `cargo binstall mothtrap-cli` | When the crate is on crates.io |
 | cargo install | `cargo install mothtrap-cli --locked` | When the crate is on crates.io |
-| npm | `npm install --global mothtrap` | Later |
+| npm | `npm install --global @mothtrap/cli` | Available |
 
 - The shell and PowerShell installers put the binary in `~/.cargo/bin`. If `sha256sum` is on the computer, they check the SHA-256 of the archive.
 - `releases/latest` is the newest stable release. For a pre-release, download the installer from the page of that release.

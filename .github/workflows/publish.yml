@@ -11,8 +11,9 @@ name: Publish
 #   publishing. It runs only when the repo variable CRATES_PUBLISH_READY is
 #   "true".
 # - npm-pack: downloads the 5 archives of the GitHub release, checks their
-#   SHA-256, and makes and packs the 6 npm packages. It has no OIDC token. It
-#   runs for each release, so a fault shows before npm is on.
+#   SHA-256, and makes and packs the 6 npm packages: the 5 platform packages
+#   @mothtrap/cli-<platform> and the main package @mothtrap/cli. It has no
+#   OIDC token. It runs for each release, so a fault shows before npm is on.
 # - npm: publishes the 6 packages with npm trusted publishing and
 #   provenance. It runs only when the repo variable NPM_PUBLISH_READY is
 #   "true".
@@ -215,8 +216,10 @@ jobs:
           path: packages
 
       # npm trusted publishing (OIDC). The repo has no npm token. The
-      # platform packages go first, because the main package names them as
-      # optionalDependencies. A second run skips a published version.
+      # platform packages go first, because the main package @mothtrap/cli
+      # names them as optionalDependencies. A second run skips a published
+      # version. The tarball of a scoped package has no @ and a - for the /,
+      # for example mothtrap-cli-0.2.0.tgz for @mothtrap/cli.
       - name: Publish with provenance
         env:
           VERSION: ${{ needs.check.outputs.version }}
@@ -224,7 +227,7 @@ jobs:
         run: |
           for name in @mothtrap/cli-linux-x64 @mothtrap/cli-linux-arm64 \
             @mothtrap/cli-darwin-x64 @mothtrap/cli-darwin-arm64 \
-            @mothtrap/cli-win32-x64 mothtrap; do
+            @mothtrap/cli-win32-x64 @mothtrap/cli; do
             file="packages/$(printf '%s' "$name" | sed 's|^@||; s|/|-|')-$VERSION.tgz"
             if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
               echo "$name@$VERSION is already on npm."

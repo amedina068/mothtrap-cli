@@ -1,20 +1,20 @@
-# mothtrap
+# @mothtrap/cli
 
 `mothtrap` is the client CLI of [Mothtrap](https://github.com/amedina068/mothtrap), the self-hosted error tracker. A developer, a CI job or a coding agent uses it to triage the errors of a Mothtrap instance and to send release data.
 
-This npm package gives the native binary. It is not a JavaScript port.
+This npm package gives the native binary and the command `mothtrap`. It is not a JavaScript port.
 
 ## Install
 
 ```sh
-npm install --global mothtrap
+npm install --global @mothtrap/cli
 mothtrap --version
 ```
 
 To run one command with no install:
 
 ```sh
-npx mothtrap --version
+npx @mothtrap/cli --version
 ```
 
 ## How the package works

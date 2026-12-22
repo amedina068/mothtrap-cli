@@ -4,8 +4,9 @@
 // - One platform package for each archive, for example
 //   @mothtrap/cli-linux-x64. It holds the binary, and its `os` and `cpu`
 //   fields select it. It has no install script.
-// - The main package `mothtrap`. It holds the launcher of npm/mothtrap/ and
-//   names the 5 platform packages as optionalDependencies.
+// - The main package @mothtrap/cli. It holds the launcher of npm/mothtrap/
+//   and names the 5 platform packages as optionalDependencies. Its `bin`
+//   field gives the command `mothtrap`.
 //
 // The packages go to target/npm/. The publish workflow uses all 5 archives
 // of a GitHub release (--require-all). On your computer, a dist build of one
@@ -23,6 +24,11 @@ import { parseArgs } from "node:util";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY = { type: "git", url: "git+https://github.com/amedina068/mothtrap-cli.git" };
 const HOMEPAGE = "https://github.com/amedina068/mothtrap-cli#readme";
+// The name of the main package on npm. The npm token of the owner covers only
+// the @mothtrap scope. The command stays `mothtrap`.
+const MAIN_PACKAGE = "@mothtrap/cli";
+// The folder of the main package in --out.
+const MAIN_DIR = "cli";
 
 // The 5 targets of dist-workspace.toml. The Linux binaries are static (musl),
 // so they run on glibc and musl. Thus the Linux packages have no `libc`
@@ -88,13 +94,13 @@ function buildPlatformPackage(out, platform, archive, version) {
   fs.writeFileSync(
     path.join(dir, "README.md"),
     `# ${packageName(platform)}\n\nThe \`mothtrap\` binary for ${platform.label}. ` +
-      "Do not install this package directly. Install the package `mothtrap`. " +
+      `Do not install this package directly. Install the package \`${MAIN_PACKAGE}\`. ` +
       "It selects the binary of your platform.\n",
   );
   writeJson(path.join(dir, "package.json"), {
     name: packageName(platform),
     version,
-    description: `The mothtrap binary for ${platform.label}. Install the package mothtrap.`,
+    description: `The mothtrap binary for ${platform.label}. Install the package ${MAIN_PACKAGE}.`,
     license: "MIT",
     repository: REPOSITORY,
     homepage: HOMEPAGE,
@@ -107,14 +113,14 @@ function buildPlatformPackage(out, platform, archive, version) {
 }
 
 function buildMainPackage(out, version) {
-  const dir = path.join(out, "mothtrap");
+  const dir = path.join(out, MAIN_DIR);
   fs.mkdirSync(path.join(dir, "bin"), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "npm/mothtrap/bin/mothtrap.js"), path.join(dir, "bin/mothtrap.js"));
   fs.chmodSync(path.join(dir, "bin/mothtrap.js"), 0o755);
   fs.copyFileSync(path.join(ROOT, "npm/mothtrap/README.md"), path.join(dir, "README.md"));
   fs.copyFileSync(path.join(ROOT, "LICENSE"), path.join(dir, "LICENSE"));
   writeJson(path.join(dir, "package.json"), {
-    name: "mothtrap",
+    name: MAIN_PACKAGE,
     version,
     description: "The client CLI of Mothtrap, the self-hosted error tracker",
     license: "MIT",
@@ -142,9 +148,9 @@ function smokeTest(out, version) {
   }
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mothtrap-npm-smoke-"));
   const modules = path.join(temp, "node_modules");
-  fs.cpSync(path.join(out, "mothtrap"), path.join(modules, "mothtrap"), { recursive: true });
+  fs.cpSync(path.join(out, MAIN_DIR), path.join(modules, MAIN_PACKAGE), { recursive: true });
   fs.cpSync(source, path.join(modules, packageName(platform)), { recursive: true });
-  const launcher = path.join(modules, "mothtrap/bin/mothtrap.js");
+  const launcher = path.join(modules, MAIN_PACKAGE, "bin/mothtrap.js");
 
   const versionRun = spawnSync(process.execPath, [launcher, "--version"], { encoding: "utf8" });
   const expected = `mothtrap ${version}`;

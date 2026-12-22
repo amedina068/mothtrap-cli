@@ -84,9 +84,11 @@ The Homebrew job is off. The section "Turn on the Homebrew publish job" gives th
 
 ### The npm packages
 
+The 6 npm packages are in the scope `@mothtrap`. The npm token of the owner covers only this scope. Thus the main package is `@mothtrap/cli`, not `mothtrap`. The command stays `mothtrap`.
+
 | Package | Contents |
 |---|---|
-| `mothtrap` | The launcher `bin/mothtrap.js`. Its `optionalDependencies` name the 5 platform packages with the same version. |
+| `@mothtrap/cli` | The launcher `bin/mothtrap.js`. Its `bin` field gives the command `mothtrap`. Its `optionalDependencies` name the 5 platform packages with the same version. |
 | `@mothtrap/cli-linux-x64` | `bin/mothtrap` of `x86_64-unknown-linux-musl`. `os: linux`, `cpu: x64`. |
 | `@mothtrap/cli-linux-arm64` | `bin/mothtrap` of `aarch64-unknown-linux-musl`. `os: linux`, `cpu: arm64`. |
 | `@mothtrap/cli-darwin-x64` | `bin/mothtrap` of `x86_64-apple-darwin`. `os: darwin`, `cpu: x64`. |
@@ -96,7 +98,8 @@ The Homebrew job is off. The section "Turn on the Homebrew publish job" gives th
 - No package has an install script. npm installs only the platform package that matches `os` and `cpu`.
 - The Linux binaries are static (musl). They run on glibc and on musl. Thus the Linux packages have no `libc` field. npm skips a package with a `libc` field when it cannot find the libc of the computer.
 - The launcher finds the platform package with `require.resolve`, runs the binary, and returns its exit code.
-- `scripts/build-npm-packages.mjs` makes the packages from the archives. `npm/mothtrap/` has the launcher and the README of the main package. The repo has no binaries.
+- Users install with `npm install --global @mothtrap/cli`. To run one command with no install, they use `npx @mothtrap/cli --version`.
+- `scripts/build-npm-packages.mjs` makes the packages from the archives. `npm/mothtrap/` has the launcher and the README of the main package. The script writes the main package to `target/npm/cli/`. The repo has no binaries.
 
 ### cargo binstall
 
@@ -163,9 +166,13 @@ If the first version is on crates.io from step 3, the job of that tag skips it. 
 
 The `npm` job of `publish.yml` is off until the repo variable `NPM_PUBLISH_READY` is `true`. Do these steps after a release with the `npm-pack` job.
 
+The 6 packages are `@mothtrap/cli-linux-x64`, `@mothtrap/cli-linux-arm64`, `@mothtrap/cli-darwin-x64`, `@mothtrap/cli-darwin-arm64`, `@mothtrap/cli-win32-x64` and `@mothtrap/cli`.
+
+Status: the owner did steps 1 to 3 for v0.2.0. Version 0.2.0 of the 6 packages is on npm. The owner published the tarballs by hand. The tarball of `@mothtrap/cli` 0.2.0 is the CI tarball of the old main package `mothtrap`, packed again with the new name. The owner must still do steps 4 to 6.
+
 1. On npmjs.com, create the organization `mothtrap`. `mothtrap-js` uses the same organization.
 2. Download the artifact `npm-packages` of the `npm-pack` job. It has the 6 tarballs of the release.
-3. npm accepts a trusted publisher only for a package that exists. Thus publish each tarball one time by hand. Use `npm publish <file> --access public`. Publish the 5 platform packages first, then `mothtrap`.
+3. npm accepts a trusted publisher only for a package that exists. Thus publish each tarball one time by hand. Use `npm publish <file> --access public`. Publish the 5 platform packages first, then `@mothtrap/cli`.
 4. For each of the 6 packages, add a trusted publisher in the package settings on npmjs.com:
    - Provider: GitHub Actions.
    - Organization or user: `amedina068`.
