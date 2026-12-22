@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// The launcher of the npm package `mothtrap`. It finds the native binary in
-// the platform package of this computer, for example
-// @mothtrap/cli-linux-x64, and runs it with the same arguments. The exit
-// code of the binary is the exit code of the launcher.
+// The launcher of the npm package @mothtrap/cli. It gives the command
+// `mothtrap`. It finds the native binary in the platform package of this
+// computer, for example @mothtrap/cli-linux-x64, and runs it with the same
+// arguments. The exit code of the binary is the exit code of the launcher.
+//
+// Install: npm install --global @mothtrap/cli
+// One run with no install: npx @mothtrap/cli --version
 //
 // npm installs only the platform package that matches `os` and `cpu`. The
 // packages have no install script.
@@ -30,7 +33,7 @@ function binaryPath() {
     return path.join(path.dirname(require.resolve(`${name}/package.json`)), "bin", file);
   } catch {
     fail(
-      `the package ${name} is not installed. Install mothtrap again with the optional dependencies. ` +
+      `the package ${name} is not installed. Install @mothtrap/cli again with the optional dependencies. ` +
         "Do not use --omit=optional or --no-optional.",
     );
   }
