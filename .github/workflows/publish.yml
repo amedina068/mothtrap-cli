@@ -228,7 +228,7 @@ jobs:
           for name in @mothtrap/cli-linux-x64 @mothtrap/cli-linux-arm64 \
             @mothtrap/cli-darwin-x64 @mothtrap/cli-darwin-arm64 \
             @mothtrap/cli-win32-x64 @mothtrap/cli; do
-            file="packages/$(printf '%s' "$name" | sed 's|^@||; s|/|-|')-$VERSION.tgz"
+            file="./packages/$(printf '%s' "$name" | sed 's|^@||; s|/|-|')-$VERSION.tgz"
             if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
               echo "$name@$VERSION is already on npm."
               continue
