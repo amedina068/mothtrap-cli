@@ -3,7 +3,7 @@ name: mothtrap-release
 description: Sends release data to Mothtrap from CI. Uploads the JavaScript source maps of a release and records each deploy with its commit. Use for a release or deploy step in GitHub Actions, GitLab CI or another CI, for Vite or webpack hidden source maps, for a minified stack trace with no original lines, or for the mothtrap sourcemaps and mothtrap deploys commands.
 metadata:
   author: mothtrap
-  mothtrap-cli-version: 0.2.0
+  mothtrap-cli-version: 0.2.1
 ---
 
 # Mothtrap releases from CI
@@ -119,7 +119,7 @@ jobs:
           node-version: 22
       - name: Install the Mothtrap CLI
         run: |
-          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.2.0/mothtrap-cli-installer.sh | sh
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.2.1/mothtrap-cli-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build
         run: |
@@ -164,4 +164,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap deploys new` | Record a deploy of a release to an environment. A retry with the same --id records no second deploy. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/deploys.md](references/deploys.md).
-<!-- mothtrap-cli-version: 0.2.0 sha256: 103a7081f5b87a3a8f287f9371fa21124bfd3023ee2d9d022468e4bf9b567750 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: b2e6cee6fc58e898a859970fb628e3849bc30c338ff163ef844edc521dd60b1d -->

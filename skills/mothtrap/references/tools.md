@@ -1,6 +1,6 @@
 # Commands: `mothtrap api`, `mothtrap commands`, `mothtrap completion`
 
-The facts of mothtrap-cli 0.2.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.2.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap api
 
@@ -90,4 +90,4 @@ mothtrap completion zsh > "${fpath[1]}/_mothtrap"
 mothtrap completion fish > ~/.config/fish/completions/mothtrap.fish
 mothtrap completion powershell >> $PROFILE
 ```
-<!-- mothtrap-cli-version: 0.2.0 sha256: 237557e70545ad8e35cdaea43c210049266e5f04a86a754c63d56712ea6b36f6 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 7ff76796ee670983c94c5a5a16e6b40956368d1871304b3f99ae275640906f99 -->
