@@ -1,6 +1,6 @@
 # Bundlers and map names
 
-The facts of mothtrap-cli 0.2.0 for step 3 to step 5 of the release workflow: the bundler config, the release name in the app, and the names of the maps.
+The facts of mothtrap-cli 0.2.1 for step 3 to step 5 of the release workflow: the bundler config, the release name in the app, and the names of the maps.
 
 ## How the server matches a map
 
@@ -103,4 +103,4 @@ The CLI checks each map with the parser of the server before the upload. If one 
 - If a map has a `debugId`, it must be a UUID.
 - A map larger than 48 MiB stops the command with exit 20.
 - A `413` exits 20 with the code `request_too_large`. A web server or a proxy in front of Mothtrap has a body limit under 50 MiB. Ask the user to set the limit to 50 MiB, for example `client_max_body_size 50m;` in nginx.
-<!-- mothtrap-cli-version: 0.2.0 sha256: 65373b50549c5897e707101ba7b022c942bcdaa2776431155e03d276b9d0e2bb -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 2c290337527d8d5a70a8d401efc973d60391d5247d1e5bdcd98d3dc5c76ef894 -->

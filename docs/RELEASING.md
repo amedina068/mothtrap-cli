@@ -168,7 +168,7 @@ The `npm` job of `publish.yml` is off until the repo variable `NPM_PUBLISH_READY
 
 The 6 packages are `@mothtrap/cli-linux-x64`, `@mothtrap/cli-linux-arm64`, `@mothtrap/cli-darwin-x64`, `@mothtrap/cli-darwin-arm64`, `@mothtrap/cli-win32-x64` and `@mothtrap/cli`.
 
-Status: the owner did steps 1 to 3 for v0.2.0. Version 0.2.0 of the 6 packages is on npm. The owner published the tarballs by hand. The tarball of `@mothtrap/cli` 0.2.0 is the CI tarball of the old main package `mothtrap`, packed again with the new name. The owner must still do steps 4 to 6.
+Status: the owner did steps 1 to 3 for v0.2.0. Version 0.2.0 of the 6 packages is on npm. The owner published the tarballs by hand. The tarball of `@mothtrap/cli` 0.2.0 is the CI tarball of the old main package `mothtrap`, packed again with the new name. On 2026-12-22 the owner did steps 4 to 6: the trusted publishers, the `npm` environment and `NPM_PUBLISH_READY=true`. v0.2.1 is the first release that the `npm` job publishes. A new npm trusted publisher expires if it has no successful publish within 2 days.
 
 1. On npmjs.com, create the organization `mothtrap`. `mothtrap-js` uses the same organization.
 2. Download the artifact `npm-packages` of the `npm-pack` job. It has the 6 tarballs of the release.
