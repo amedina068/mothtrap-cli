@@ -4,13 +4,47 @@ The facts of mothtrap-cli {{version}} for step 3 to step 5 of the release workfl
 
 ## How the server matches a map
 
-The server matches a map to a JS file by its name. The name of a map is the `--url-prefix`, then the path of the map under the uploaded folder.
+The server matches a map to a JS file by its name. The CLI finds the name in the build:
+
+- Next.js: `~/_next/static/` for the browser part, with `basePath` and `assetPrefix`. For the server part, `~/` and the full path of the file.
+- A folder with an `index.html`: the folder of the scripts in the script tags.
+- A folder in `public/`: the path under `public/`.
+- Another folder: `~/`, then the path of the map under the folder.
+
+`--url-prefix` replaces these rules. Then the name of a map is the prefix and the path of the map under the uploaded folder.
 
 - `~/` at the start matches each host. Thus `~/assets/app.js.map` matches `https://shop.example.com/assets/app.js`.
 - The name without `.map` must be the URL path of the JS file in the browser.
 - If a JS file names a map with another name, the CLI sends the map as `<JS file>.map`.
 
 `--dry-run` prints the name of each map. Compare each name with the URL of its JS file in the browser before the first upload.
+
+## Next.js
+
+```js
+// next.config.js
+module.exports = {
+  productionBrowserSourceMaps: true,
+}
+```
+
+Next.js writes the server maps with its default build. Upload both parts with one command, in the folder of the app:
+
+```sh
+mothtrap sourcemaps upload --release "$GITHUB_SHA" --delete-after
+```
+
+Give the release name to the browser SDK at build time, and to the server SDK at run time:
+
+```sh
+NEXT_PUBLIC_MOTHTRAP_RELEASE="$GITHUB_SHA" npm run build
+```
+
+Node.js sends the full path of each server file. If the app runs in another folder, for example `/app` in a container, upload the server part with that path. Run this command before the command with `--delete-after`:
+
+```sh
+mothtrap sourcemaps upload .next/server --release "$GITHUB_SHA" --url-prefix '~/app/.next/server/'
+```
 
 ## Vite
 
@@ -31,10 +65,10 @@ Vite writes the files to `dist/assets/`, and the site serves them at `/assets/`.
 mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --dry-run
 ```
 
-The Laravel Vite plugin writes to `public/build/assets/`, and the site serves them at `/build/assets/`. Upload that folder with its URL path:
+The Laravel Vite plugin writes to `public/build/assets/`, and the site serves them at `/build/assets/`. The CLI finds this path:
 
 ```sh
-mothtrap sourcemaps upload public/build/assets --release "$GITHUB_SHA" --url-prefix '~/build/assets/' --dry-run
+mothtrap sourcemaps upload public/build --release "$GITHUB_SHA" --dry-run
 ```
 
 Give the release name to the SDK at build time:
@@ -53,7 +87,7 @@ app.use(createMothtrap({
 }))
 ```
 
-If the app is not at the site root, Vite `base` is the URL path of the app. Put it in `--url-prefix`, for example `--url-prefix '~/shop/'` for `base: '/shop/'`.
+If the app is not at the site root, Vite `base` is the URL path of the app. The CLI reads it from the script tags of `dist/index.html`. If the build has no `index.html`, add the path, for example `--url-prefix '~/shop/'` for `base: '/shop/'`.
 
 ## webpack
 
@@ -64,7 +98,7 @@ module.exports = {
 }
 ```
 
-Find `output.path` and `output.publicPath` in the config. Upload the folder of `output.path`. If `publicPath` is not `/`, put it in the prefix:
+Find `output.path` and `output.publicPath` in the config. Upload the folder of `output.path`. If the folder has an `index.html`, the CLI finds `publicPath`. If it has none, and `publicPath` is not `/`, put it in the prefix:
 
 ```sh
 mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --url-prefix '~/static/' --dry-run

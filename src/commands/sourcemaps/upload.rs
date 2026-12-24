@@ -1,23 +1,28 @@
-//! `mothtrap sourcemaps upload <DIR|FILE>... --release <VERSION>`: check the
-//! source maps on this computer, then upload them in groups.
+//! `mothtrap sourcemaps upload [DIR|FILE]... [--release <VERSION>]`: check
+//! the source maps on this computer, then upload them in groups.
 //!
+//! - With no path, the CLI uses the first build folder that has a map. With
+//!   no `--release`, it uses the release of the SDK variables, or the commit.
 //! - The CLI checks each map before the first request. A map that the server
 //!   refuses stops the command, and the CLI sends nothing.
 //! - Each request has at most 20 maps and 48 MiB. The CLI reads each map as
 //!   a stream from the disk.
 //! - A `422` or a `413` of one group does not stop the next groups. Another
 //!   error stops them, because they get the same error.
-//! - `--delete-after` removes the maps of a group only after the `201` of
-//!   that group.
+//! - `--delete-after` removes a map only after the `201` of each group that
+//!   has it.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use clap::Args;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Map, Value, json};
 
-use super::local::{self, DEFAULT_URL_PREFIX, Group, Limits, MapFile, SERVER_REQUEST_MIB, human_size};
+use super::local::{self, Group, Limits, MapFile, Reason, SERVER_REQUEST_MIB, Scan, human_size};
+use super::place;
 use crate::client::Client;
+use crate::commands::deploys::git::{self, SystemGit};
 use crate::commands::projects::{self, Project};
 use crate::commands::releases::WRITE_ABILITY;
 use crate::commands::{Context, Reply};
@@ -29,6 +34,8 @@ use crate::registry::Meta;
 pub const META: Meta = Meta {
     path: &["sourcemaps", "upload"],
     examples: &[
+        "mothtrap sourcemaps upload",
+        "mothtrap sourcemaps upload --dry-run",
         "mothtrap sourcemaps upload public/build/assets --release \"$(git rev-parse HEAD)\" --url-prefix '~/build/assets/'",
         "mothtrap sourcemaps upload dist --release shop@2.4.1 --dry-run",
         "mothtrap sourcemaps upload dist/app.js dist/vendor.js --release shop@2.4.1 --project 3 --delete-after",
@@ -38,9 +45,10 @@ pub const META: Meta = Meta {
     ),
     ability: Some(WRITE_ABILITY),
     data: concat!(
-        "{release{id, version}, dry_run, ",
+        "{release{id, version}, release_source, dry_run, ",
         "files[{path, js_file, name, source_file, size, group, status, deleted, map}], ",
-        "groups[{group, url_prefix, files, bytes, status, error}]}"
+        "groups[{group, url_prefix, files, bytes, status, error}], ",
+        "skipped{maps, node_modules, not_a_script, empty, bundler_runtime, no_js_file, windows_path}}"
     ),
     exit_codes: &[
         Kind::Unexpected,
@@ -65,24 +73,28 @@ pub const META: Meta = Meta {
 /// The arguments of `mothtrap sourcemaps upload`. The project comes from the
 /// global `--project` flag, `MOTHTRAP_PROJECT` or `.mothtrap.json`.
 #[derive(Debug, Clone, Args)]
+#[expect(
+    clippy::doc_markdown,
+    reason = "The doc comments are the help text, and the terminal shows backticks as they are."
+)]
 pub struct UploadArgs {
-    /// A folder of the build, a .map file, or a JS file. A folder gives each .map file under it.
-    #[arg(value_name = "DIR|FILE", required = true, num_args = 1..)]
+    /// A folder of the build, a .map file, or a JS file. A folder gives each .map file under it. The default is the first folder with a map: .next, dist, build, out, public/build or .output/public.
+    #[arg(value_name = "DIR|FILE")]
     pub paths: Vec<PathBuf>,
 
-    /// The release of the build. It must be the release that the SDK sends, for example the commit SHA.
+    /// The release of the build. It must be the release that the SDK sends. The default is MOTHTRAP_RELEASE, VITE_MOTHTRAP_RELEASE, NEXT_PUBLIC_MOTHTRAP_RELEASE, the commit of the CI env, or git rev-parse HEAD.
     #[arg(long, value_name = "VERSION")]
-    pub release: String,
+    pub release: Option<String>,
 
-    /// The start of each map name: ~/ and the URL path of the folder, or a full URL for one host only.
-    #[arg(long, value_name = "PREFIX", default_value = DEFAULT_URL_PREFIX)]
-    pub url_prefix: String,
+    /// The start of each map name: ~/ and the URL path of the folder, or a full URL for one host only. The default comes from the build: the Next.js config, the script tags of index.html, or the public folder. Else it is ~/.
+    #[arg(long, value_name = "PREFIX")]
+    pub url_prefix: Option<String>,
 
     /// Check the maps and print the groups, the files and the sizes. Send nothing and delete nothing.
     #[arg(long)]
     pub dry_run: bool,
 
-    /// Delete each .map file after the server stores its group (HTTP 201). The JS files stay.
+    /// Delete each .map file of the build after the server stores its group (HTTP 201). The JS files stay.
     #[arg(long)]
     pub delete_after: bool,
 }
@@ -107,6 +119,19 @@ impl Status {
     }
 }
 
+/// The release variables that the docs of the SDKs use, in order.
+const RELEASE_VARS: [&str; 3] = [
+    "MOTHTRAP_RELEASE",
+    "VITE_MOTHTRAP_RELEASE",
+    "NEXT_PUBLIC_MOTHTRAP_RELEASE",
+];
+
+/// The release of the build, and where it comes from.
+struct Release {
+    version: String,
+    source: &'static str,
+}
+
 /// The result of each group and each file.
 struct Report {
     release: Value,
@@ -116,18 +141,30 @@ struct Report {
     errors: Vec<Error>,
 }
 
-/// Runs the command. The data is `{release, dry_run, files, groups}`.
+/// Runs the command. The data is `{release, release_source, dry_run, files,
+/// groups, skipped}`.
 pub async fn run(args: &UploadArgs, context: &Context) -> Result<Reply, Error> {
-    local::check_release(&args.release)?;
-    let limits = Limits::from_env();
-    let scan = local::scan(&args.paths, &args.url_prefix, limits)?;
     let messages = context.output.messages();
+    let release = release(args)?;
+    local::check_release(&release.version)?;
+    let limits = Limits::from_env();
+    let scan = scan(args, limits, messages)?;
     for warning in &scan.warnings {
         messages.warn(warning);
     }
+    for note in &scan.notes {
+        messages.info(note);
+    }
+    if !scan.skipped.is_empty() {
+        messages.info(&format!(
+            "The CLI skipped {} that no error can use: {}.",
+            count(scan.skipped.len(), "map"),
+            local::reasons_text(&scan.skipped)
+        ));
+    }
     let groups = local::plan(&scan.files, limits);
     let mut report = Report {
-        release: json!({ "id": null, "version": args.release }),
+        release: json!({ "id": null, "version": release.version }),
         groups: vec![(Status::Planned, None); groups.len()],
         maps: vec![Value::Null; scan.files.len()],
         deleted: vec![false; scan.files.len()],
@@ -139,11 +176,23 @@ pub async fn run(args: &UploadArgs, context: &Context) -> Result<Reply, Error> {
         let client = context.client_with(&settings)?;
         let wanted = projects::wanted(None, &settings)?;
         let project = projects::resolve(&client, &wanted).await?;
-        send_groups(&client, &project, args, &scan.files, &groups, messages, &mut report).await;
+        send_groups(
+            &client,
+            &project,
+            &release.version,
+            &scan.files,
+            &groups,
+            messages,
+            &mut report,
+        )
+        .await;
+        if args.delete_after {
+            delete_maps(&scan, &groups, &mut report);
+        }
     }
 
-    let data = data(args, &scan.files, &groups, &report);
-    let text = text(args, &scan.files, &groups, &report);
+    let data = data(args.dry_run, &release, &scan, &groups, &report);
+    let text = text(args.dry_run, &release, &scan.files, &groups, &report);
     if report.errors.is_empty() {
         Ok(Reply::Text { data, text })
     } else {
@@ -155,11 +204,73 @@ pub async fn run(args: &UploadArgs, context: &Context) -> Result<Reply, Error> {
     }
 }
 
+/// The release of `--release`, of the SDK variables, or the commit. The
+/// upload works only when the SDK sends the same release, so the output
+/// always shows it.
+fn release(args: &UploadArgs) -> Result<Release, Error> {
+    if let Some(version) = &args.release {
+        return Ok(Release {
+            version: version.clone(),
+            source: "flag",
+        });
+    }
+    let env = |name: &str| std::env::var(name).ok();
+    let from_sdk = RELEASE_VARS.into_iter().find_map(|name| {
+        let version = env(name)?.trim().to_owned();
+        (!version.is_empty()).then_some(Release { version, source: name })
+    });
+    from_sdk
+        .or_else(|| {
+            git::commit(&env, &SystemGit).map(|found| Release {
+                version: found.value,
+                source: found.source.name(),
+            })
+        })
+        .ok_or_else(|| {
+            Error::usage(
+                "no_release",
+                "The CLI found no release: no --release, no MOTHTRAP_RELEASE, no commit in the CI env and no git repository.",
+                "Add --release with the release that the SDK sends, for example --release shop@2.4.1.",
+            )
+        })
+}
+
+/// The maps of the given paths, or of the first build folder with a map.
+fn scan(args: &UploadArgs, limits: Limits, messages: Messages) -> Result<Scan, Error> {
+    let prefix = args.url_prefix.as_deref();
+    if !args.paths.is_empty() {
+        return local::scan(&args.paths, prefix, limits);
+    }
+    let mut first = None;
+    for folder in place::build_folders() {
+        match local::scan(std::slice::from_ref(&folder), prefix, limits) {
+            Err(error) if error.code() == "no_source_maps" => {
+                first.get_or_insert(error);
+            }
+            Err(error) => return Err(error),
+            Ok(scan) => {
+                messages.info(&format!("The CLI uses the build folder {}.", folder.display()));
+                return Ok(scan);
+            }
+        }
+    }
+    Err(first.unwrap_or_else(|| {
+        Error::file(
+            "no_build_folder",
+            format!(
+                "The CLI found no build folder in the current folder. It looks for {}.",
+                place::BUILD_FOLDERS.join(", ")
+            ),
+            "Build the app first. If the build has another folder, give it: mothtrap sourcemaps upload <DIR>.",
+        )
+    }))
+}
+
 /// Sends each group in order and records the result in `report`.
 async fn send_groups(
     client: &Client,
     project: &Project,
-    args: &UploadArgs,
+    release: &str,
     files: &[MapFile],
     groups: &[Group],
     messages: Messages,
@@ -174,13 +285,13 @@ async fn send_groups(
             continue;
         }
         messages.info(&format!(
-            "Uploading group {number} of {}: {} maps, {}.",
+            "Uploading group {number} of {}: {}, {}.",
             groups.len(),
-            group.files.len(),
+            count(group.files.len(), "map"),
             human_size(group.bytes)
         ));
         let result = client
-            .send_form(&path, async || form(&args.release, group, files).await)
+            .send_form(&path, async || form(release, group, files).await)
             .await
             .and_then(|response| match response.status {
                 201 => Ok(response.json()),
@@ -195,9 +306,6 @@ async fn send_groups(
             Ok(body) => {
                 stored(&body, group, files, report);
                 report.groups[index] = (Status::Uploaded, None);
-                if args.delete_after {
-                    delete_maps(number, group, files, report);
-                }
             }
             Err(error) => {
                 let error = match error.code() {
@@ -258,26 +366,58 @@ fn stored(body: &Value, group: &Group, files: &[MapFile], report: &mut Report) {
     }
 }
 
-/// Removes the maps of a group that the server stored. A map that the CLI
-/// cannot remove gives an error, and the other maps still go.
-fn delete_maps(number: usize, group: &Group, files: &[MapFile], report: &mut Report) {
-    for &index in &group.files {
-        let file = &files[index];
-        match std::fs::remove_file(&file.path) {
-            Ok(()) => report.deleted[index] = true,
-            Err(error) => report.errors.push(
-                Error::file(
-                    "cannot_delete_map",
-                    format!(
-                        "The server stored {}, but the CLI cannot delete the file ({error}).",
-                        file.path.display()
-                    ),
-                    "Delete the .map file before the deploy, so that the web server does not serve it.",
-                )
-                .with_subject(&format!("Group {number}")),
-            ),
+/// Removes each map that the server stored. A map that two groups have goes
+/// only when the server stored both. When each group worked, the skipped maps
+/// of the build go too, so that the web server does not serve them. A map
+/// that the CLI cannot remove gives an error, and the other maps still go.
+fn delete_maps(scan: &Scan, groups: &[Group], report: &mut Report) {
+    let kept: HashSet<PathBuf> = groups
+        .iter()
+        .zip(&report.groups)
+        .filter(|(_, (status, _))| *status != Status::Uploaded)
+        .flat_map(|(group, _)| &group.files)
+        .map(|&index| scan.files[index].path.clone())
+        .collect();
+    let mut gone = HashSet::new();
+    for (number, group) in (1..).zip(groups) {
+        for &index in &group.files {
+            let path = &scan.files[index].path;
+            if kept.contains(path) {
+                continue;
+            }
+            report.deleted[index] = gone.contains(path)
+                || match std::fs::remove_file(path) {
+                    Ok(()) => gone.insert(path.clone()),
+                    Err(error) => {
+                        report.errors.push(
+                            cannot_delete(&format!("The server stored {}", path.display()), &error)
+                                .with_subject(&format!("Group {number}")),
+                        );
+                        false
+                    }
+                };
         }
     }
+    if !kept.is_empty() {
+        return;
+    }
+    for map in scan.skipped.iter().filter(|map| map.reason != Reason::NodeModules) {
+        if let Err(error) = std::fs::remove_file(&map.path) {
+            report.errors.push(cannot_delete(
+                &format!("The CLI skipped {}", map.path.display()),
+                &error,
+            ));
+        }
+    }
+}
+
+/// The error of a map that stays on the disk.
+fn cannot_delete(what: &str, error: &std::io::Error) -> Error {
+    Error::file(
+        "cannot_delete_map",
+        format!("{what}, but the CLI cannot delete the file ({error})."),
+        "Delete the .map file before the deploy, so that the web server does not serve it.",
+    )
 }
 
 /// The error of a `413` for one group, with the limits and the fix.
@@ -285,8 +425,8 @@ fn too_large(group: &Group) -> Error {
     Error::new(
         Kind::Validation,
         format!(
-            "The server refused the request as too large (HTTP 413): {} maps, {}. Mothtrap takes at most {SERVER_REQUEST_MIB} MiB in one request, and the CLI sends at most {}.",
-            group.files.len(),
+            "The server refused the request as too large (HTTP 413): {}, {}. Mothtrap takes at most {SERVER_REQUEST_MIB} MiB in one request, and the CLI sends at most {}.",
+            count(group.files.len(), "map"),
             human_size(group.bytes),
             human_size(local::GROUP_BYTES)
         ),
@@ -298,7 +438,8 @@ fn too_large(group: &Group) -> Error {
 }
 
 /// The `data` of the envelope.
-fn data(args: &UploadArgs, files: &[MapFile], groups: &[Group], report: &Report) -> Value {
+fn data(dry_run: bool, release: &Release, scan: &Scan, groups: &[Group], report: &Report) -> Value {
+    let files = &scan.files;
     let mut group_of = vec![0; files.len()];
     for (index, group) in groups.iter().enumerate() {
         for &file in &group.files {
@@ -341,17 +482,24 @@ fn data(args: &UploadArgs, files: &[MapFile], groups: &[Group], report: &Report)
             })
         })
         .collect();
+    let mut skipped = Map::new();
+    skipped.insert("maps".to_owned(), json!(scan.skipped.len()));
+    for (reason, count) in local::reasons(&scan.skipped) {
+        skipped.insert(reason.key().to_owned(), json!(count));
+    }
     json!({
         "release": report.release,
-        "dry_run": args.dry_run,
+        "release_source": release.source,
+        "dry_run": dry_run,
         "files": file_items,
         "groups": group_items,
+        "skipped": skipped,
     })
 }
 
 /// The text for a person: one line for the release, then each group with
 /// its maps.
-fn text(args: &UploadArgs, files: &[MapFile], groups: &[Group], report: &Report) -> String {
+fn text(dry_run: bool, release: &Release, files: &[MapFile], groups: &[Group], report: &Report) -> String {
     let total: u64 = files.iter().map(|file| file.size).sum();
     let size = format!(
         "{} in {}, {}",
@@ -359,8 +507,12 @@ fn text(args: &UploadArgs, files: &[MapFile], groups: &[Group], report: &Report)
         count(groups.len(), "group"),
         human_size(total)
     );
-    let mut lines = vec![if args.dry_run {
-        format!("Dry run for release {}: {size}. The CLI sent nothing.", args.release)
+    let version = match release.source {
+        "flag" => release.version.clone(),
+        source => format!("{} (from {source})", release.version),
+    };
+    let mut lines = vec![if dry_run {
+        format!("Dry run for release {version}: {size}. The CLI sent nothing.")
     } else {
         let uploaded = report
             .groups
@@ -370,8 +522,7 @@ fn text(args: &UploadArgs, files: &[MapFile], groups: &[Group], report: &Report)
             .map(|(_, group)| group.files.len())
             .sum::<usize>();
         format!(
-            "Release {}: {uploaded} of {} uploaded ({size}).",
-            args.release,
+            "Release {version}: {uploaded} of {} uploaded ({size}).",
             count(files.len(), "map")
         )
     }];
@@ -411,13 +562,10 @@ fn count(number: usize, noun: &str) -> String {
 mod tests {
     use super::*;
 
-    fn args(dry_run: bool) -> UploadArgs {
-        UploadArgs {
-            paths: vec![PathBuf::from("dist")],
-            release: "shop@2.4.1".to_owned(),
-            url_prefix: DEFAULT_URL_PREFIX.to_owned(),
-            dry_run,
-            delete_after: false,
+    fn release() -> Release {
+        Release {
+            version: "shop@2.4.1".to_owned(),
+            source: "flag",
         }
     }
 
@@ -457,7 +605,7 @@ mod tests {
         let groups = local::plan(&files, Limits::default());
         let report = report(vec![(Status::Planned, None); 2], vec![false; 3]);
 
-        insta::assert_snapshot!(text(&args(true), &files, &groups, &report));
+        insta::assert_snapshot!(text(true, &release(), &files, &groups, &report));
     }
 
     #[test]
@@ -469,7 +617,7 @@ mod tests {
             vec![true, true, false],
         );
 
-        insta::assert_snapshot!(text(&args(false), &files, &groups, &report));
+        insta::assert_snapshot!(text(false, &release(), &files, &groups, &report));
     }
 
     #[test]

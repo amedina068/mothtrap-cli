@@ -199,6 +199,11 @@ impl Output {
 
     /// Writes the reply of a command that worked. `--fields` applies to `data`.
     pub fn reply(&self, command: &str, reply: Reply) {
+        if let Reply::Data(data) | Reply::Text { data, .. } | Reply::Partial { data, .. } = &reply {
+            for warning in unknown_fields(data, &self.fields) {
+                self.messages.warn(&warning);
+            }
+        }
         match (reply, self.format) {
             (Reply::Data(data) | Reply::Text { data, .. }, Format::Json) | (Reply::Data(data), Format::Text) => {
                 self.success(command, data);
@@ -324,6 +329,50 @@ pub fn select_fields(data: Value, fields: &[String]) -> Value {
             Value::Object(kept)
         }
         other => other,
+    }
+}
+
+/// A warning for each name of `fields` that no record of `data` has. Data
+/// with no record gives no warning.
+fn unknown_fields(data: &Value, fields: &[String]) -> Vec<String> {
+    let mut keys = Vec::new();
+    record_keys(data, &mut keys);
+    if keys.is_empty() {
+        return Vec::new();
+    }
+    fields
+        .iter()
+        .filter(|field| !keys.contains(&field.as_str()))
+        .map(|field| format!("No record has the field {field}. The fields are: {}.", keys.join(", ")))
+        .collect()
+}
+
+/// The keys that [`select_fields`] compares with `--fields`.
+fn record_keys<'a>(data: &'a Value, keys: &mut Vec<&'a str>) {
+    match data {
+        Value::Array(records) => records.iter().for_each(|record| record_keys(record, keys)),
+        Value::Object(object) => {
+            let inner = ["items", "data"]
+                .iter()
+                .filter_map(|key| object.get(*key))
+                .find(|inner| inner.is_array() || inner.is_object());
+            if let Some(inner) = inner {
+                return record_keys(inner, keys);
+            }
+            if let Some(record) = RECORD_KEYS
+                .iter()
+                .filter_map(|key| object.get(*key))
+                .find(|record| record.is_object())
+            {
+                record_keys(record, keys);
+            }
+            for key in object.keys().map(String::as_str) {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        _ => {}
     }
 }
 

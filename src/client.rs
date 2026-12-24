@@ -29,6 +29,9 @@ pub const USER_AGENT: &str = concat!("mothtrap-cli/", env!("CARGO_PKG_VERSION"))
 /// does not send it.
 pub const VERSION_HEADER: &str = "mothtrap-version";
 
+/// The code of the error for an answer that is not a list page.
+pub const NOT_A_LIST: &str = "not_a_list";
+
 /// The prefix of each REST route.
 pub const API_PREFIX: &str = "/api/v1";
 
@@ -410,14 +413,15 @@ impl Pages<'_> {
         let response = self.client.send_url(Method::GET, url, &self.path, None, false).await?;
         let mut body = response.json();
         let Some(items) = body.get_mut("data").and_then(Value::as_array_mut).map(std::mem::take) else {
-            return Err(Error::usage(
-                "not_a_list",
+            return Err(Error::new(
+                Kind::Unexpected,
                 format!(
                     "The answer of {} is not a list page with \"data\" and \"meta\".",
                     self.path
                 ),
-                "Use --paginate only with a list route, for example /projects.",
-            ));
+                "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
+            )
+            .with_code(NOT_A_LIST));
         };
         let meta = body.get_mut("meta").map(Value::take).unwrap_or(Value::Null);
         let next_cursor = meta
@@ -618,22 +622,37 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
         .map(Duration::from_secs)
 }
 
+/// The fix of a request with no answer.
+const NETWORK_FIX: &str = "Check that the instance runs. Then check --url, the network, the TLS certificate and the proxy settings (HTTPS_PROXY).";
+
+/// The command that checks the URL and the server.
+const DOCTOR_COMMAND: &str = "mothtrap doctor";
+
 fn network_error(base: &str, error: &reqwest::Error) -> Error {
-    let detail = error_chain(error);
+    let cause = root_cause(error);
     if error.is_timeout() {
         Error::new(
             Kind::Network,
-            format!("The request to {base} timed out ({detail})."),
-            "Check that the instance runs, then check --url and the proxy settings (HTTPS_PROXY).",
+            format!("The request to {base} timed out: {cause}."),
+            NETWORK_FIX,
         )
         .with_code("timeout")
+        .with_next(DOCTOR_COMMAND)
     } else {
-        Error::new(
-            Kind::Network,
-            format!("Cannot reach {base} ({detail})."),
-            "Check --url, the network, the TLS certificate and the proxy settings (HTTPS_PROXY).",
-        )
+        Error::new(Kind::Network, format!("Cannot reach {base}: {cause}."), NETWORK_FIX).with_next(DOCTOR_COMMAND)
     }
+}
+
+/// The text of the last source of an error, for example "Connection refused
+/// (os error 111)". The texts before it only repeat the URL.
+fn root_cause(error: &reqwest::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text = cause.to_string();
+        source = cause.source();
+    }
+    text
 }
 
 /// The text of an error and of its sources, for example "error sending

@@ -17,11 +17,12 @@ Only the owner pushes a tag.
 
 1. Make a pull request that sets `version` in `Cargo.toml` to the new version.
 2. In the same pull request, run `cargo xtask skills`. A version change changes the marker of each skill file.
-3. Merge the pull request into `main`.
-4. Pull `main`. Make sure that the merge commit is the last commit.
-5. Tag the merge commit: `git tag v0.1.0-beta.1`.
-6. Push the tag: `git push origin v0.1.0-beta.1`.
-7. Watch the `Release` workflow on GitHub.
+3. In `CHANGELOG.md`, replace `## Unreleased` with `## X.Y.Z - YYYY-MM-DD`. `dist` puts this section in the GitHub release.
+4. Merge the pull request into `main`.
+5. Pull `main`. Make sure that the merge commit is the last commit.
+6. Tag the merge commit: `git tag vX.Y.Z`.
+7. Push the tag: `git push origin vX.Y.Z`.
+8. Watch the `Release` workflow on GitHub.
 
 If the `Release` workflow fails before the `host` job, no GitHub release exists. Correct the fault in a pull request. Then remove the tag and push it again on the new commit.
 

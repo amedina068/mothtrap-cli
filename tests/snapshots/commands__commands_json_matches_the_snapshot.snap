@@ -1149,15 +1149,15 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       "name": "sourcemaps upload",
       "command": "client.sourcemaps.upload",
       "summary": "Check the source maps on this computer, then upload them to a release in groups of 20 files and 48 MiB",
-      "usage": "mothtrap sourcemaps upload [OPTIONS] --release <VERSION> <DIR|FILE>...",
+      "usage": "mothtrap sourcemaps upload [OPTIONS] [DIR|FILE]...",
       "arguments": [
         {
           "name": "DIR|FILE",
           "type": "list",
           "values": [],
-          "required": true,
+          "required": false,
           "multiple": true,
-          "help": "A folder of the build, a .map file, or a JS file. A folder gives each .map file under it"
+          "help": "A folder of the build, a .map file, or a JS file. A folder gives each .map file under it. The default is the first folder with a map: .next, dist, build, out, public/build or .output/public"
         }
       ],
       "flags": [
@@ -1168,8 +1168,8 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "type": "string",
           "values": [],
           "default": null,
-          "required": true,
-          "help": "The release of the build. It must be the release that the SDK sends, for example the commit SHA"
+          "required": false,
+          "help": "The release of the build. It must be the release that the SDK sends. The default is MOTHTRAP_RELEASE, VITE_MOTHTRAP_RELEASE, NEXT_PUBLIC_MOTHTRAP_RELEASE, the commit of the CI env, or git rev-parse HEAD"
         },
         {
           "name": "--url-prefix",
@@ -1177,9 +1177,9 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "value_name": "PREFIX",
           "type": "string",
           "values": [],
-          "default": "~/",
+          "default": null,
           "required": false,
-          "help": "The start of each map name: ~/ and the URL path of the folder, or a full URL for one host only"
+          "help": "The start of each map name: ~/ and the URL path of the folder, or a full URL for one host only. The default comes from the build: the Next.js config, the script tags of index.html, or the public folder. Else it is ~/"
         },
         {
           "name": "--dry-run",
@@ -1199,17 +1199,19 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "values": [],
           "default": false,
           "required": false,
-          "help": "Delete each .map file after the server stores its group (HTTP 201). The JS files stay"
+          "help": "Delete each .map file of the build after the server stores its group (HTTP 201). The JS files stay"
         }
       ],
       "examples": [
+        "mothtrap sourcemaps upload",
+        "mothtrap sourcemaps upload --dry-run",
         "mothtrap sourcemaps upload public/build/assets --release \"$(git rev-parse HEAD)\" --url-prefix '~/build/assets/'",
         "mothtrap sourcemaps upload dist --release shop@2.4.1 --dry-run",
         "mothtrap sourcemaps upload dist/app.js dist/vendor.js --release shop@2.4.1 --project 3 --delete-after"
       ],
       "endpoint": "POST /api/v1/projects/{project}/source-maps (multipart: release, url_prefix, files[]). One request for each group of at most 20 maps and 48 MiB.",
       "ability": "releases:write",
-      "data": "{release{id, version}, dry_run, files[{path, js_file, name, source_file, size, group, status, deleted, map}], groups[{group, url_prefix, files, bytes, status, error}]}",
+      "data": "{release{id, version}, release_source, dry_run, files[{path, js_file, name, source_file, size, group, status, deleted, map}], groups[{group, url_prefix, files, bytes, status, error}], skipped{maps, node_modules, not_a_script, empty, bundler_runtime, no_js_file, windows_path}}",
       "exit_codes": [
         0,
         1,

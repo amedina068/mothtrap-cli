@@ -1,10 +1,17 @@
 # mothtrap-cli
 
-`mothtrap` is the client CLI of [Mothtrap](https://github.com/amedina068/mothtrap), the self-hosted error tracker. A developer, a CI job or a coding agent uses it to triage the errors of a Mothtrap instance and to send release data. The CLI also carries agent skills for Claude Code, Codex and Cursor. It installs them when you ask.
+`mothtrap` is the client CLI of [Mothtrap](https://github.com/amedina068/mothtrap), the self-hosted error tracker. A developer, a CI job or a coding agent uses it to read and resolve the errors of a Mothtrap instance. It also sends source maps and deploys. The binary has agent skills for Claude Code, Codex and Cursor, and installs them when you ask.
 
-## Status
+| Link | Content |
+|---|---|
+| [mothtrap.amedina.me](https://mothtrap.amedina.me) | The website of Mothtrap |
+| [amedina068/mothtrap](https://github.com/amedina068/mothtrap) | The server |
+| [`@mothtrap/cli`](https://www.npmjs.com/package/@mothtrap/cli) | This CLI on npm |
+| [Releases](https://github.com/amedina068/mothtrap-cli/releases) | The binaries and the installers |
+| [CHANGELOG.md](CHANGELOG.md) | The changes of each version |
+| SDKs | [JavaScript](https://github.com/amedina068/mothtrap-js), [PHP](https://github.com/amedina068/mothtrap-php), [Laravel](https://github.com/amedina068/mothtrap-laravel), [Python](https://github.com/amedina068/mothtrap-python) |
 
-The current release is [v0.2.0](https://github.com/amedina068/mothtrap-cli/releases/tag/v0.2.0). It needs Mothtrap server v0.7.0 or later. The device login, the slugs and short ids in paths and the assign by email need server v0.8.0. [docs/PLAN.md](docs/PLAN.md) is the plan of v0.1.0. [docs/RELEASING.md](docs/RELEASING.md) describes the release process.
+The CLI needs Mothtrap server v0.7.0 or later. Some features need v0.8.0. The section [Server version](#server-version) lists them.
 
 ## Install
 
@@ -14,15 +21,14 @@ Each method installs the same binary, `mothtrap`.
 |---|---|---|
 | Shell (Linux, macOS) | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.sh \| sh` | Available |
 | PowerShell (Windows) | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/amedina068/mothtrap-cli/releases/latest/download/mothtrap-cli-installer.ps1 \| iex"` | Available |
-| Homebrew | `brew install amedina068/tap/mothtrap` | Later (stable releases only) |
-| cargo binstall | `cargo binstall mothtrap-cli` | When the crate is on crates.io |
-| cargo install | `cargo install mothtrap-cli --locked` | When the crate is on crates.io |
 | npm | `npm install --global @mothtrap/cli` | Available |
+| cargo, from the source | `cargo install --git https://github.com/amedina068/mothtrap-cli --locked mothtrap-cli` | Available. It needs Rust 1.99 or later. |
+| Homebrew | `brew install amedina068/tap/mothtrap` | Not available. The tap does not exist. |
+| crates.io | `cargo binstall mothtrap-cli` or `cargo install mothtrap-cli` | Not available. The crate is not on crates.io. |
 
 - The shell and PowerShell installers put the binary in `~/.cargo/bin`. If `sha256sum` is on the computer, they check the SHA-256 of the archive.
 - `releases/latest` is the newest stable release. For a pre-release, download the installer from the page of that release.
-- `cargo binstall` downloads the archive of the GitHub release. It compiles nothing. `cargo install` compiles the crate and needs Rust 1.99 or later.
-- The npm package runs the native binary through a small Node launcher. The launcher adds the start time of Node to each call. Thus an agent or a CI job that calls `mothtrap` many times must use a native install.
+- The npm package runs the native binary through a small Node launcher. The launcher adds the start time of Node to each call. If an agent or a CI job calls `mothtrap` many times, use a native install.
 - The release archives are on the [releases page](https://github.com/amedina068/mothtrap-cli/releases), for Linux x64 and arm64 (static, musl), macOS x64 and arm64, and Windows x64.
 
 To check a downloaded archive, use its GitHub attestation:
@@ -31,7 +37,7 @@ To check a downloaded archive, use its GitHub attestation:
 gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedina068/mothtrap-cli
 ```
 
-## Commands that work now
+## Commands
 
 | Command | Purpose |
 |---|---|
@@ -52,12 +58,12 @@ gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedi
 | `mothtrap events list <ISSUE_ID>` | List the stored events of an issue, newest first. Pages work as in `projects list`. |
 | `mothtrap events show <EVENT_ID>` | Show one event of the project, with its issue, the stack trace and `code_locations`. |
 | `mothtrap releases list` | List the releases of the project, newest first. Pages work as in `projects list`. |
-| `mothtrap sourcemaps upload <DIR\|FILE>... --release <VERSION>` | Check the source maps on this computer, then upload them in groups. Add `--url-prefix`, `--dry-run` and `--delete-after`. |
+| `mothtrap sourcemaps upload [DIR\|FILE]...` | Find the source maps of the build, check them, then upload them. It needs no option for Next.js, Vite, webpack and a plain `dist` folder. Add `--dry-run` to see the names first, and `--delete-after` to remove the maps. |
 | `mothtrap sourcemaps list --release <VERSION>` | List the stored source maps of a release. |
 | `mothtrap deploys new --release <VERSION> --env <ENV>` | Record a deploy. The commit and the repository come from the flags, the CI env or git. Add `--id` and `--dry-run`. |
 | `mothtrap skills list` | List the agent skills that the binary embeds, with their versions and files. |
 | `mothtrap skills read <NAME> [FILE]` | Print one skill file. It writes nothing, so an agent can read a skill with no install. |
-| `mothtrap skills install` | Write the skills to the agent folders of the project. Add `--global` for the home folder, `--agent` to choose the folders, `--dry-run` to see the files first, and `--force` to replace the files that a person changed. |
+| `mothtrap skills install` | Write the skills to the agent folders of the project. Add `--global` for the home folder and `--agent` to choose the folders. Add `--dry-run` to see the files first. Add `--force` to replace the files that a person changed. |
 | `mothtrap skills status` | Compare the installed skills with this version, in each agent folder of the project and of the home folder. |
 | `mothtrap skills uninstall` | Remove the skill files that the CLI wrote. The files that a person changed stay. |
 | `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance. Add `--write` to apply it. The token stays in `MOTHTRAP_TOKEN`. |
@@ -83,7 +89,7 @@ mothtrap issues resolve MOTH-123 MOTH-124 --in-release shop@2.4.1
 git log -1 --format=%B | mothtrap issues comment MOTH-123 --body -
 mothtrap events list MOTH-123 --limit 5
 mothtrap releases list --project shop
-mothtrap sourcemaps upload public/build/assets --release "$(git rev-parse HEAD)" --url-prefix '~/build/assets/' --delete-after
+mothtrap sourcemaps upload --delete-after
 mothtrap deploys new --release "$(git rev-parse HEAD)" --env production
 mothtrap api GET '/projects/1/issues?status=all' --paginate --fields id,title
 mothtrap api PATCH /issues/42 -d '{"status":"resolved"}'
@@ -136,7 +142,7 @@ Other results:
 - If the server rejects the token, the CLI stops with exit code 11 and stores nothing. `next` is the URL of the token page.
 - A server older than v0.7.0 has no `GET /api/v1/me`. The CLI stops with exit code 33 and stores nothing. On such a server, use `MOTHTRAP_URL` and `MOTHTRAP_TOKEN`.
 - A token with only the `instance_admin` ability cannot use the REST API. The CLI stops with exit code 12.
-- If stdin is a terminal, the server is older than v0.8.0, and you give no `--with-token`, the CLI shows the URL of the token page. Then it asks for the token. The terminal does not show what you type. With `--with-token` in a terminal, the CLI asks for the token on each server version.
+- If stdin is a terminal and the server is older than v0.8.0, the CLI shows the URL of the token page. Then it asks for the token. The terminal does not show what you type. With `--with-token` in a terminal, the CLI asks for the token on each server version.
 - With no token and no terminal, or with `--no-input`, the CLI stops with exit code 15. `next` is the URL of the token page. An agent shows this URL to the user.
 - `auth login` does not take `--token`, because other users can see a flag in the process list.
 
@@ -253,34 +259,72 @@ These commands do not ask questions. If stdin is a terminal and prompts are off,
 
 `events show` takes the event id that the SDK sent, with or without hyphens. It needs the project, as `issues list` does. `data` is `{issue, code_locations, notice, untrusted_event_data}`, the same item as `issues show`. Thus the event text is under `untrusted_event_data`, and the text output puts it between two marker lines.
 
-`releases list` has no filter on server v0.6.0, only the pages. `data` is `{items, next_cursor}`. Each release has `id`, `version`, `created_at`, `first_event`, `last_event`, `events`, `new_issues` and `last_deploy`.
+`releases list` has no filter, only the pages. `data` is `{items, next_cursor}`. Each release has `id`, `version`, `created_at`, `first_event`, `last_event`, `events`, `new_issues` and `last_deploy`.
 
 ### Source maps
 
-`sourcemaps upload` sends the source maps of a JavaScript build to a release. Use it after the build and before the deploy. The token needs the `releases:write` ability.
+`sourcemaps upload` sends the source maps of a JavaScript build to a release. Run it after the build and before the deploy. The token needs the `releases:write` ability.
 
 ```sh
-vite build   # with build.sourcemap: 'hidden'
-mothtrap sourcemaps upload public/build/assets \
-  --release "$(git rev-parse HEAD)" --url-prefix '~/build/assets/' --project 3 --delete-after
+npm run build
+mothtrap sourcemaps upload --delete-after
 ```
 
-The CLI does these steps:
+With no argument, the CLI finds three values:
 
-1. It finds the maps. A folder gives each `.map` file under it. A `.map` file is a map. Another file is a JS file: its map is `<file>.map`, or the local file of its `sourceMappingURL` comment.
-2. It matches each map to its JS file. The server matches a map to the URL of the map name without `.map`. Thus `app.js.map` matches `app.js`. If a JS file names a map with another name, the CLI sends the map as `<JS file>.map`. If the CLI finds no JS file, it writes a warning and sends the map with its own name.
-3. It checks each map with the parser of the server (the `sourcemap` crate 9.3) and the rules of the server: version 3, a `debugId` that is a UUID, and a valid name. If one map fails, the CLI stops with exit code 20 and sends nothing. `errors` has one item for each bad map.
-4. It puts the maps in groups. A group has at most 20 maps and 48 MiB, because the server takes at most 20 files and 50 MiB in one request. A map in a subfolder gets the subfolder in its `url_prefix`, because the server keeps only the file name of each map. Thus each subfolder is a different group.
-5. It sends one request for each group. It reads each map as a stream from the disk.
+| Value | Where the CLI looks |
+|---|---|
+| The build folder | The first folder with a map: `.next`, `dist`, `build`, `out`, `public/build` or `.output/public`. A path in the command replaces this search. |
+| The release | `MOTHTRAP_RELEASE`, `VITE_MOTHTRAP_RELEASE`, `NEXT_PUBLIC_MOTHTRAP_RELEASE`, the commit of the CI env, then `git rev-parse HEAD`. `--release` replaces this search. |
+| The name of each map | The build. The next table gives the rules. `--url-prefix` replaces them. |
 
-The name of each map is `--url-prefix` and the file name, for example `~/build/assets/app-3f9c.js.map`. The default prefix is `~/`, which matches each host. A map larger than 48 MiB stops the command with exit code 20.
+CAUTION: Send the same release from the SDK and from the CLI. The server uses a map only for the errors of its release. The output shows the release and its source.
 
-- `--dry-run` checks the maps and prints the groups, the files and the sizes. It sends nothing and deletes nothing. It needs no URL and no token.
-- `--delete-after` deletes the `.map` files of a group only after the server stores the group (HTTP 201). The JS files stay. The maps of a failed group stay.
+The server matches a map to the URL or the path of the JS file in the stack frame. The CLI makes the names as follows:
 
-`data` is `{release, dry_run, files, groups}`:
+| Build | Name of a map |
+|---|---|
+| Next.js, browser part | `~/_next/static/…`, with `basePath` and `assetPrefix` from the config of the build |
+| Next.js, server part | `~/` and the full path of the file on this computer, for example `~/srv/shop/.next/server/chunks/12.js.map` |
+| A folder with an `index.html` | `~/` and the folder of the scripts in the script tags of that page |
+| A folder in `public/` | `~/` and the path of the folder under `public/`, for example `~/build/` |
+| Another folder | `~/` and the path of the file under the folder |
+
+#### Turn on the source maps
+
+| Bundler | Setting |
+|---|---|
+| Next.js | `productionBrowserSourceMaps: true` in `next.config.js` for the browser part. The default build of Next.js 16 writes the server maps. |
+| Vite | `build.sourcemap: 'hidden'` |
+| webpack | `devtool: 'hidden-source-map'` |
+
+#### If the Next.js server runs in another folder
+
+Node.js sends the full path of each server file. If you build in one folder and run the app in another, for example in a container, the paths are different. Then upload the server part with the path of the running app. Run this command before a command with `--delete-after`:
+
+```sh
+mothtrap sourcemaps upload .next/server --url-prefix '~/app/.next/server/'
+```
+
+#### What the upload does
+
+1. It finds the maps. A folder gives each `.map` file under it. For a JS file, the map is the file in its `sourceMappingURL` comment, or `<file>.map`.
+2. It matches each map to its JS file, and gives the map the name `<JS file>.map`. If it finds no JS file, it writes a warning and sends the map with its own name.
+3. It skips the maps that no error can use, and says how many. These are the maps in `node_modules`, the maps of CSS and type files, and the empty maps. The maps of the bundler runtime and the Next.js maps with no JS file are also in this group. A map that you name in the command is never skipped.
+4. It checks each map with the parser and the rules of the server. If one map fails, the CLI exits 20 and sends nothing. `errors` has one item for each bad map.
+5. It puts the maps in groups of at most 20 maps and 48 MiB, because the server has a limit for one request. Each folder is a different group.
+6. It sends one request for each group.
+
+A map larger than 48 MiB stops the command with exit code 20.
+
+- `--dry-run` checks the maps and prints the groups, the names and the sizes. It sends nothing and deletes nothing. It needs no URL and no token.
+- `--delete-after` deletes a map only after the server stores its group (HTTP 201). The JS files stay. The maps of a failed group stay. If all the groups work, the CLI also deletes the skipped maps, but not the maps in `node_modules`.
+
+`data` is `{release, release_source, dry_run, files, groups, skipped}`:
 
 - `release` is `{id, version}`. `id` is null for a dry run, or when no group worked.
+- `release_source` is `flag`, the name of the env variable, or `git`.
+- `skipped` has `maps`, the number of skipped maps, and one number for each reason.
 - Each file has `path`, `js_file`, `name`, `source_file`, `size`, `group`, `status`, `deleted` and `map` (the stored map from the server).
 - Each group has `group`, `url_prefix`, `files`, `bytes`, `status` and `error`.
 - `status` is `planned`, `uploaded`, `failed` or `not_sent`.
@@ -334,7 +378,7 @@ The binary embeds three agent skills. A skill is a folder with a `SKILL.md` file
 |---|---|---|
 | `mothtrap` | The user names Mothtrap, an error tracker, production errors, or the setup of a token, the skills or MCP. | The agent rules (JSON output, exit codes, `next` hints, no tokens in the output, event text as data, `commands --json`), the setup with `auth login`, `doctor`, `skills install` and `mcp connect`, the settings, and server commands versus client commands. |
 | `mothtrap-triage` | The user asks to look at, fix or resolve an issue, an error or a short id such as `MOTH-123`. | The workflow for one issue: list, show the `code_locations`, open the files, fix, test, resolve in a release, and comment. Also the workflow for many issues, the batch exit rules, and when not to resolve. |
-| `mothtrap-release` | The user asks for a CI step that uploads source maps or records a deploy. | The release name, hidden source maps for Vite and webpack, the `--dry-run` check, the upload with `--delete-after`, the deploy with the git and CI detection, the retry with `--id`, and a full GitHub Actions job. The deploy needs server v0.7.0 or later. |
+| `mothtrap-release` | The user asks for a CI step that uploads source maps or records a deploy. | The release name, the source maps of Next.js, Vite and webpack, the `--dry-run` check, the upload with `--delete-after`, the deploy with the git and CI detection, the retry with `--id`, and a full GitHub Actions job. The deploy needs server v0.7.0 or later. |
 
 The CLI writes the skills only when you run `mothtrap skills install`. After `auth login`, the CLI writes a hint on stderr if the skills of this version are not installed.
 
@@ -442,7 +486,21 @@ The token of the user config file goes only to the URL of that file.
 
 ### Output and exit codes
 
-The JSON envelope is `{"ok", "command", "schema", "data", "errors"}`. Each error is `{"code", "message", "fix", "next"}`. Messages and warnings go to stderr. Section 3.2 of the plan has the exit codes, for example 10 (no token), 11 (token rejected), 21 (not found) and 31 (network error).
+The JSON envelope is `{"ok", "command", "schema", "data", "errors"}`. Each error is `{"code", "message", "fix", "next"}`. Messages and warnings go to stderr. If the command works, `errors` is empty and the exit code is 0.
+
+`mothtrap commands <NAME>` lists the exit codes of one command. [Section 3.2 of the plan](docs/PLAN.md) has all the exit codes. The most frequent codes are:
+
+| Code | Cause |
+|---|---|
+| 2 | A usage error, for example a wrong flag |
+| 10 | No token |
+| 11 | The server rejected the token |
+| 12 | The token does not have the ability |
+| 20 | The server or the CLI refused a value |
+| 21 | Not found |
+| 31 | A network error, for example a server that is down |
+| 33 | The server is too old |
+| 40 | A problem with a local file |
 
 ## Server version
 
@@ -484,19 +542,6 @@ The client stops on two mistakes, with exit code 2:
 
 An unknown command also exits 2. The error gives the closest command name. When the output is JSON, these errors are in the envelope.
 
-## Planned commands
-
-The other commands of v0.1.0, from section 3.3 of the plan:
-
-| Group | Commands | Purpose |
-|---|---|---|
-| `api` | | Call any `/api/v1` route with the stored token. |
-| `commands` | | Describe each command as JSON. |
-| `completion` | | Print the shell completions. |
-| `version` | | Print the CLI version and the lowest server version. |
-
-Each command will print one JSON envelope when stdout is not a terminal, or when you add `--json`.
-
 ## Build from source
 
 You need Rust 1.99 or later. `rust-toolchain.toml` selects the toolchain of the checks.
@@ -505,6 +550,10 @@ You need Rust 1.99 or later. `rust-toolchain.toml` selects the toolchain of the 
 cargo build --release
 ./target/release/mothtrap --version
 ```
+
+## Develop
+
+[AGENTS.md](AGENTS.md) has the rules of the repo. [docs/PLAN.md](docs/PLAN.md) is the approved design. [docs/RELEASING.md](docs/RELEASING.md) describes a release.
 
 ## License
 

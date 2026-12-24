@@ -298,8 +298,9 @@ impl Error {
             401 => Self::new(
                 Kind::TokenRejected,
                 "The server rejected the token (HTTP 401).",
-                "Get a new API token from the dashboard. Then set MOTHTRAP_TOKEN or pass --token.",
-            ),
+                "Get a new API token on the page API tokens of the dashboard (/settings/tokens). Then set MOTHTRAP_TOKEN, or run mothtrap auth login.",
+            )
+            .with_next("mothtrap auth status"),
             403 => match server_message.and_then(missing_ability) {
                 Some(ability) => Self::new(
                     Kind::MissingAbility,

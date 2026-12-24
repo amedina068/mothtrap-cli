@@ -739,6 +739,12 @@ fn skills_check() -> Check {
     }
 }
 
+/// The count and the noun, with an "s" for a count other than 1.
+fn plural(number: usize, noun: &str) -> String {
+    let end = if number == 1 { "" } else { "s" };
+    format!("{number} {noun}{end}")
+}
+
 fn text(checks: &[Check]) -> String {
     let width = checks.iter().map(|check| check.name.len()).max().unwrap_or_default();
     let mut lines = Vec::new();
@@ -754,10 +760,10 @@ fn text(checks: &[Check]) -> String {
         }
     }
     lines.push(format!(
-        "\n{} ok, {} warnings, {} failures, {} skipped.",
+        "\n{} ok, {}, {}, {} skipped.",
         count(checks, Status::Ok),
-        count(checks, Status::Warn),
-        count(checks, Status::Fail),
+        plural(count(checks, Status::Warn), "warning"),
+        plural(count(checks, Status::Fail), "failure"),
         count(checks, Status::Skip)
     ));
     lines.join("\n")
@@ -921,7 +927,7 @@ mod tests {
             "ok    url      https://x.example (from flag).\n\
              warn  project  No default project.\n\
              \x20              fix: Pass --project.\n\
-             \n1 ok, 1 warnings, 0 failures, 0 skipped."
+             \n1 ok, 1 warning, 0 failures, 0 skipped."
         );
     }
 }

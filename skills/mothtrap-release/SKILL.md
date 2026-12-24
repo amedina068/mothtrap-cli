@@ -1,6 +1,6 @@
 ---
 name: mothtrap-release
-description: Sends release data to Mothtrap from CI. Uploads the JavaScript source maps of a release and records each deploy with its commit. Use for a release or deploy step in GitHub Actions, GitLab CI or another CI, for Vite or webpack hidden source maps, for a minified stack trace with no original lines, or for the mothtrap sourcemaps and mothtrap deploys commands.
+description: Sends release data to Mothtrap from CI. Uploads the JavaScript source maps of a release and records each deploy with its commit. Use for a release or deploy step in GitHub Actions, GitLab CI or another CI, for the source maps of Next.js, Vite or webpack, for a minified stack trace with no original lines, or for the mothtrap sourcemaps and mothtrap deploys commands.
 metadata:
   author: mothtrap
   mothtrap-cli-version: 0.2.1
@@ -27,19 +27,20 @@ The `mothtrap` skill has the login, the settings, the envelope and the exit code
 
 1. Name the release. In GitHub Actions, `$GITHUB_SHA` is the commit SHA. In another CI, use `$(git rev-parse HEAD)`. The upload and the deploy create the release in Mothtrap if it does not exist.
 
-2. Give the same release name to the `release` option of the SDK in the app. For a Vite app, set `VITE_MOTHTRAP_RELEASE` at build time, and pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the SDK. Use one form of the SHA everywhere, the full SHA or the short SHA.
+2. Give the same release name to the `release` option of the SDK in the app. For a Vite app, set `VITE_MOTHTRAP_RELEASE` at build time, and pass `import.meta.env.VITE_MOTHTRAP_RELEASE` to the SDK. For a Next.js app, use `NEXT_PUBLIC_MOTHTRAP_RELEASE`. If a variable is set, the upload uses it when the command has no `--release`. Use one form of the SHA everywhere, the full SHA or the short SHA.
 
-3. Build with hidden source maps. A hidden map has no `sourceMappingURL` comment in the JS file.
+3. Build with source maps. A hidden map has no `sourceMappingURL` comment in the JS file.
 
+   - Next.js: set `productionBrowserSourceMaps: true` in `next.config.js`. The default build writes the server maps.
    - Vite: set `build.sourcemap` to `'hidden'` in `vite.config.ts`.
    - webpack: set `devtool` to `'hidden-source-map'` in `webpack.config.js`.
 
    [references/bundlers.md](references/bundlers.md) has the config files, the other bundlers and the `--url-prefix` rules.
 
-4. Check the maps on this computer. A dry run sends nothing, deletes nothing and needs no token.
+4. Do a dry run. It sends nothing, deletes nothing and needs no token. With no folder, the CLI uses the first folder with a map: `.next`, `dist`, `build`, `out`, `public/build` or `.output/public`.
 
    ```sh
-   mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --dry-run
+   mothtrap sourcemaps upload --release "$GITHUB_SHA" --dry-run
    ```
 
    If the dry run exits 20, read `errors`. Each bad map has one item. Fix the build, then run the dry run again.
@@ -47,10 +48,10 @@ The `mothtrap` skill has the login, the settings, the envelope and the exit code
 5. Upload the maps. `--delete-after` deletes each `.map` file after the server stores its group. The JS files stay.
 
    ```sh
-   mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --delete-after
+   mothtrap sourcemaps upload --release "$GITHUB_SHA" --delete-after
    ```
 
-   The CLI sends the maps in groups of 20 files and 48 MiB. The name of each map is `--url-prefix` and its path under the folder. The default prefix `~/` matches the root of each host.
+   The CLI sends the maps in groups of 20 files and 48 MiB. It finds the name of each map in the build, so `--url-prefix` is usually not necessary. It skips the maps that no error can use, and says how many. If a Next.js app runs in a folder that is not the build folder, for example in a container, read [references/bundlers.md](references/bundlers.md) first.
 
 6. Deploy the app with your own deploy step.
 
@@ -164,4 +165,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap deploys new` | Record a deploy of a release to an environment. A retry with the same --id records no second deploy. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/deploys.md](references/deploys.md).
-<!-- mothtrap-cli-version: 0.2.1 sha256: b2e6cee6fc58e898a859970fb628e3849bc30c338ff163ef844edc521dd60b1d -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: fb473d4878d334bc14511f2397d3a5ffe90256b3a136b8c518ff1e2a5e10759d -->

@@ -8,4 +8,5 @@
 
 pub mod list;
 pub mod local;
+pub mod place;
 pub mod upload;
