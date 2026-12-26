@@ -10,6 +10,11 @@
 //!
 //! The token of the user config file goes only to the URL of that file. Thus a
 //! `--url` for another instance never receives the stored token.
+//!
+//! A cloned repo or a pull request can change `.mothtrap.json`. So a token of
+//! the flag or the env goes to a URL of this file only if it is the URL of the
+//! user config file. In all other cases the person must give the URL
+//! ([`Settings::confirmed_url`]).
 
 use std::ffi::OsString;
 use std::fmt;
@@ -152,6 +157,8 @@ pub struct Settings {
     pub url: Option<Setting<String>>,
     pub token: Option<Setting<Secret>>,
     pub project: Option<Setting<String>>,
+    /// The URL of the last login, from the user config file.
+    pub login_url: Option<String>,
     /// Warnings for stderr, for example a token in `.mothtrap.json`.
     pub warnings: Vec<String>,
 }
@@ -165,13 +172,35 @@ impl Settings {
             .ok_or_else(Error::no_url)
     }
 
-    /// The token, or the "no token" error (exit 10).
+    /// The project file that gave the URL, when no person confirmed it: the
+    /// URL is not the URL of the login.
+    fn unconfirmed_file(&self) -> Option<&Path> {
+        let url = self.url.as_ref()?;
+        match &url.source {
+            Source::ProjectFile(path) if self.login_url.as_ref() != Some(&url.value) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// The URL that can get a token of the flag, the env or stdin. A URL that
+    /// only the project file gives is an error (exit 10).
+    pub fn confirmed_url(&self) -> Result<&str, Error> {
+        let url = self.require_url()?;
+        match self.unconfirmed_file() {
+            Some(path) => Err(Error::url_not_confirmed(url, path)),
+            None => Ok(url),
+        }
+    }
+
+    /// The token, or the "no token" error (exit 10). The stored token belongs
+    /// to its URL. For another token, the URL must be confirmed.
     pub fn require_token(&self) -> Result<&Secret, Error> {
         let url = self.require_url()?;
-        self.token
-            .as_ref()
-            .map(|token| &token.value)
-            .ok_or_else(|| Error::no_token(url))
+        let token = self.token.as_ref().ok_or_else(|| Error::no_token(url))?;
+        if !matches!(token.source, Source::UserFile(_)) {
+            self.confirmed_url()?;
+        }
+        Ok(&token.value)
     }
 }
 
@@ -210,6 +239,11 @@ pub fn resolve(lookup: &Lookup<'_>) -> Result<Settings, Error> {
         source,
     });
 
+    settings.login_url = user_file
+        .as_ref()
+        .and_then(|(_, config)| config.url.as_deref())
+        .map(normalize_url);
+
     let token = lookup
         .flags
         .token
@@ -228,8 +262,7 @@ pub fn resolve(lookup: &Lookup<'_>) -> Result<Settings, Error> {
         .or_else(|| {
             // The stored token goes only to the URL that it belongs to.
             let (path, config) = user_file.as_ref()?;
-            let stored_url = normalize_url(config.url.as_deref()?);
-            if settings.url.as_ref()?.value != stored_url {
+            if settings.url.as_ref()?.value != *settings.login_url.as_ref()? {
                 return None;
             }
             Some(Setting {

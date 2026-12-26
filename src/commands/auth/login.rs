@@ -124,6 +124,9 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
             "Give the URL of the instance, for example: mothtrap auth login --url https://errors.example.com --with-token",
         ));
     };
+    // The new login also confirms its URL for the next commands, so a project
+    // file must not give it.
+    settings.confirmed_url()?;
     let base = client::base_url(&url.value)?;
     let page = me::token_page(&base);
     let messages = context.output.messages();

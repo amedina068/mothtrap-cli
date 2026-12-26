@@ -55,6 +55,7 @@ mothtrap deploys new --release "$(git rev-parse HEAD)" --env staging --commit "$
 | Step | Code | Cause | Fix |
 |---|---|---|---|
 | Each step | 10 | No token. | Set `MOTHTRAP_TOKEN` in the env of the job. |
+| Each step | 10 | The code is `url_not_confirmed`: the URL comes only from `.mothtrap.json`. | Set `MOTHTRAP_URL` in the env of the job. |
 | Each step | 11 | The server rejected the token, or the token expired. | Ask the user for a new token. |
 | Each step | 12 | The token has no `releases:write` ability. | Ask the user for a token with this ability. |
 | Each step | 13 | The organization role of the user is too low. | Tell the user. |
@@ -68,4 +69,4 @@ mothtrap deploys new --release "$(git rev-parse HEAD)" --env staging --commit "$
 | Each step | 30, 31, 32 | A server error, a network error, or a rate limit after 3 tries. | Retry one time. For `deploys new`, retry with `--id` and `data.client_id`. |
 
 A failed group of `sourcemaps upload` keeps its maps on the disk. After a `422` or a `413`, the next groups go on. After another error, they stop and get `status: not_sent`. To retry, run the same command again. The server replaces a map with the same name.
-<!-- mothtrap-cli-version: 0.2.1 sha256: 083a21a03a64f66eb88eff8ebcdc712552ba82d74e16afdcdae2470f7816fa8c -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: a11ed1b05b7cc4070ab2dc6a6bb6f76f6a86b8b96359d45a0a2125db30e1c8f2 -->
