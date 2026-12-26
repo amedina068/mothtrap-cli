@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::lines::{Client, Instance, TOKEN_ENV};
 use super::write::{self, Change, Written};
 use crate::commands::{Context, Reply};
-use crate::error::{Error, Kind};
+use crate::error::{Error, Kind, visible};
 use crate::guard::CONTAINER_ENV;
 use crate::registry::Meta;
 use crate::skills::place;
@@ -82,6 +82,14 @@ pub fn run(args: &ConnectArgs, context: &Context) -> Result<Reply, Error> {
     let mut written = Vec::new();
     let mut errors = Vec::new();
     if !targets.is_empty() {
+        // The agent sends its token to this URL, so the person sees it first.
+        if let Some(file) = settings.unconfirmed_file() {
+            context.output.messages().warn(&format!(
+                "The config gets the URL {} from {}. A repo can change this file. If this is not your instance, remove the entry mothtrap from the config.",
+                visible(url),
+                visible(&file.display().to_string())
+            ));
+        }
         let home = home()?;
         for target in targets {
             let result = match target {

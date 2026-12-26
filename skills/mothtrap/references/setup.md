@@ -62,6 +62,8 @@ The user config file holds one URL and one token. A login to another URL replace
 
 The user config file is `~/.config/mothtrap/config.toml`, or `$XDG_CONFIG_HOME/mothtrap/config.toml`. On Windows it is `%APPDATA%\mothtrap\config.toml`. The token of this file goes only to the URL of this file.
 
+If the URL comes only from `.mothtrap.json`, and it is not the URL of the last login, a token of the env, of `--token` or of the standard input does not go to it. The CLI exits 10 with the code `url_not_confirmed`. Show the URL and the path of the file to the user. Set `MOTHTRAP_URL` only when the user says that the URL is correct.
+
 A value of digits only is a project id. Another value is a slug, or the organization slug and the project slug with one slash, for example `acme/shop`. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. The `next` of each item is the command for that project. Ask the user which project to use, then give the value of that `next`.
 
 ## The checks of `doctor`
@@ -142,4 +144,4 @@ mothtrap mcp connect --client all --write
 | `--fields FIELDS` | Keep only these fields of each record, for example --fields id,title. |
 | `--quiet` | Write no messages and no warnings to stderr. Errors still show. |
 | `--verbose` | Write each request and answer status to stderr. The token never shows. |
-<!-- mothtrap-cli-version: 0.2.1 sha256: a38f32dbce0e212c29e6622304522498f1c7bf09d29f531872cdd7eacca8af57 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 79b1d6f23f62841e3b92b645fd65ce5262c7691fe8d55cb895c0e1993a415486 -->

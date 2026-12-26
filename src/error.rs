@@ -5,6 +5,7 @@
 //! codes never change meaning after v0.1.0.
 
 use std::fmt;
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -13,6 +14,24 @@ use crate::output::ErrorItem;
 
 /// The command that stores a token. `next` names it when no token exists.
 pub const LOGIN_COMMAND: &str = "mothtrap auth login";
+
+/// The text of a file with each character that can hide or move the text of a
+/// terminal as an escape, for example `\u{1b}`.
+pub fn visible(text: &str) -> String {
+    let hides = |character: char| {
+        character.is_control()
+            || matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    text.chars()
+        .map(|character| {
+            if hides(character) {
+                character.escape_unicode().to_string()
+            } else {
+                character.to_string()
+            }
+        })
+        .collect()
+}
 
 /// The class of a failure. Each kind has one exit code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,6 +287,22 @@ impl Error {
         )
         .with_code("no_url")
         .with_next(LOGIN_COMMAND)
+    }
+
+    /// The URL comes only from the project file, so it gets no token (exit
+    /// 10). There is no `next`: a person must read the URL first, and an agent
+    /// can run `next` with no question.
+    pub fn url_not_confirmed(url: &str, file: &Path) -> Self {
+        Self::new(
+            Kind::NoCredentials,
+            format!(
+                "The URL {} comes from {}. The CLI did not send your token to it, because a repo can change this file.",
+                visible(url),
+                visible(&file.display().to_string())
+            ),
+            "Make sure that this is the URL of your instance. Then set MOTHTRAP_URL or pass --url.",
+        )
+        .with_code("url_not_confirmed")
     }
 
     /// The rate limit stopped the request (exit 32). `wait` is the last

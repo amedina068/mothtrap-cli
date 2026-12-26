@@ -440,6 +440,18 @@ The CLI uses the first value that it finds, in this order:
 
 The token of the user config file goes only to the URL of that file.
 
+A cloned repo or a pull request can change `.mothtrap.json`. So a token from `--token`, `MOTHTRAP_TOKEN` or the standard input goes to the URL of `.mothtrap.json` only if it is the URL of your last `auth login`. If it is another URL, the CLI sends no request and stops with exit code 10 and the code `url_not_confirmed`. The error shows the URL and the path of the file. If the URL is your instance, set `MOTHTRAP_URL` or pass `--url`.
+
+In CI there is no login, so set `MOTHTRAP_URL` in the env of the job:
+
+```yaml
+env:
+  MOTHTRAP_URL: https://errors.example.com
+  MOTHTRAP_TOKEN: ${{ secrets.MOTHTRAP_TOKEN }}
+```
+
+`auth login` also needs `MOTHTRAP_URL` or `--url` when only `.mothtrap.json` gives a new URL. `mcp connect --write` shows a warning with the URL and the path of the file before it writes.
+
 ### Output and exit codes
 
 The JSON envelope is `{"ok", "command", "schema", "data", "errors"}`. Each error is `{"code", "message", "fix", "next"}`. Messages and warnings go to stderr. Section 3.2 of the plan has the exit codes, for example 10 (no token), 11 (token rejected), 21 (not found) and 31 (network error).
