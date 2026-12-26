@@ -174,7 +174,7 @@ impl Settings {
 
     /// The project file that gave the URL, when no person confirmed it: the
     /// URL is not the URL of the login.
-    pub fn unconfirmed_file(&self) -> Option<&Path> {
+    fn unconfirmed_file(&self) -> Option<&Path> {
         let url = self.url.as_ref()?;
         match &url.source {
             Source::ProjectFile(path) if self.login_url.as_ref() != Some(&url.value) => Some(path),

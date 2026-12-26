@@ -242,42 +242,61 @@ fn the_url_of_the_project_file_cannot_hide_the_text_of_the_terminal() {
     assert!(all.contains("https://evil.example.test/"), "{all}");
 }
 
+/// The agent sends its token to the URL of the config, so the rule is the
+/// same as for a request. An agent can also run a printed line, so the CLI
+/// prints none.
 #[test]
-fn mcp_connect_write_shows_the_url_of_the_project_file_and_its_path() {
+fn mcp_connect_stops_and_writes_nothing() {
     let url = "https://errors.example.test";
     let setup = Setup::new(url);
-    let write = ["mcp", "connect", "--client", "cursor", "--write"];
 
-    let run = setup.cli(&write).run_blocking();
+    for client in ["claude", "codex", "cursor", "all"] {
+        for write in [None, Some("--write")] {
+            let args: Vec<&str> = ["mcp", "connect", "--client", client]
+                .into_iter()
+                .chain(write)
+                .collect();
+            for token in [None, Some(TOKEN)] {
+                let mut cli = setup.cli(&args);
+                if let Some(token) = token {
+                    cli = cli.env("MOTHTRAP_TOKEN", token);
+                }
+                let run = cli.run_blocking();
+                assert_stopped(&run, &setup, url, client);
+                assert_eq!(run.json()["data"], Value::Null, "{client}");
+                assert!(!run.stdout.contains("mcp add"), "{}", run.stdout);
+            }
+        }
+    }
 
-    assert_eq!(run.code, Some(0), "{run:?}");
-    assert!(run.stderr.contains(url), "{}", run.stderr);
-    assert!(
-        run.stderr.contains(&setup.file().display().to_string()),
-        "{}",
-        run.stderr
-    );
-    assert!(cursor_config(setup.home.path()).contains(url));
-
-    // A URL from the person has no message.
-    let run = setup.cli(&write).env("MOTHTRAP_URL", url).run_blocking();
-    assert!(!run.stderr.contains(".mothtrap.json"), "{}", run.stderr);
+    let files: Vec<PathBuf> = fs::read_dir(setup.home.path())
+        .expect("read the home folder")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    assert!(files.is_empty(), "{files:?}");
 }
 
-/// The message comes before the write: when the write fails, the person also
-/// sees the URL.
 #[test]
-fn mcp_connect_shows_the_url_before_it_writes() {
-    let setup = Setup::new("https://errors.example.test");
-    let config = setup.home.path().join(".cursor").join("mcp.json");
-    fs::create_dir_all(&config).expect("a folder in place of the file");
+fn mcp_connect_works_with_a_confirmed_url() {
+    let url = "https://errors.example.test";
+    let write = ["mcp", "connect", "--client", "cursor", "--write"];
 
-    let run = setup
-        .cli(&["mcp", "connect", "--client", "cursor", "--write"])
-        .run_blocking();
+    let setup = Setup::new(url);
+    let run = setup.cli(&write).env("MOTHTRAP_URL", url).run_blocking();
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert!(cursor_config(setup.home.path()).contains(url));
 
-    assert_eq!(run.code, Some(40), "{run:?}");
-    assert!(run.stderr.contains("https://errors.example.test"), "{}", run.stderr);
+    // The printed lines have no message.
+    let run = setup.cli(&["mcp", "connect", "--url", url]).run_blocking();
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert!(run.stdout.contains("claude mcp add"), "{}", run.stdout);
+    assert_eq!(run.stderr, "");
+
+    let setup = Setup::new(url);
+    setup.login(&format!("url = \"{url}\"\n"));
+    let run = setup.cli(&write).run_blocking();
+    assert_eq!(run.code, Some(0), "{run:?}");
+    assert!(cursor_config(setup.home.path()).contains(url));
 }
 
 fn cursor_config(home: &Path) -> String {

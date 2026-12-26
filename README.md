@@ -450,7 +450,7 @@ env:
   MOTHTRAP_TOKEN: ${{ secrets.MOTHTRAP_TOKEN }}
 ```
 
-`auth login` also needs `MOTHTRAP_URL` or `--url` when only `.mothtrap.json` gives a new URL. `mcp connect --write` shows a warning with the URL and the path of the file before it writes.
+`auth login` also needs `MOTHTRAP_URL` or `--url` when only `.mothtrap.json` gives a new URL. `mcp connect` has the same rule with and without `--write`, because the agent sends its token to this URL. It prints no lines and writes nothing.
 
 ### Output and exit codes
 

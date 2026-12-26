@@ -17,7 +17,7 @@ pub const LOGIN_COMMAND: &str = "mothtrap auth login";
 
 /// The text of a file with each character that can hide or move the text of a
 /// terminal as an escape, for example `\u{1b}`.
-pub fn visible(text: &str) -> String {
+fn visible(text: &str) -> String {
     let hides = |character: char| {
         character.is_control()
             || matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
@@ -296,7 +296,7 @@ impl Error {
         Self::new(
             Kind::NoCredentials,
             format!(
-                "The URL {} comes from {}. The CLI did not send your token to it, because a repo can change this file.",
+                "The URL {} comes from {}. A repo can change this file, so your token does not go to this URL.",
                 visible(url),
                 visible(&file.display().to_string())
             ),
