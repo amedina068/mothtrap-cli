@@ -445,6 +445,8 @@ show() {
   { read -r url; read -r header; } < "$HOME/claude-$1"
   printf 'mothtrap:\n  Scope: %s\n  Status: x Failed to connect\n  Type: http\n' "$2"
   printf '  URL: %s\n  Headers:\n    %s\n' "$url" "$header"
+  if [ -f "$HOME/claude-extra" ]; then while read -r line; do echo "    $line"; done < "$HOME/claude-extra"; fi
+  printf '\nTo remove this server, run: claude mcp remove mothtrap -s %s\n' "$1"
 }
 if [ "$2" = get ]; then
   if [ -f "$HOME/claude-local" ]; then show local "Local config (private to you in this project)"; exit 0; fi
@@ -560,6 +562,26 @@ fn claude_write_moves_the_entry_of_an_old_cli_to_all_folders() {
         item["note"].as_str().expect("a note").contains("only in this folder"),
         "{item}"
     );
+}
+
+/// The new entry has only the URL and the token, so the CLI must not remove an
+/// entry that has more. The lines are from `claude mcp get` of 2.1.354.
+#[cfg(unix)]
+#[test]
+fn claude_write_keeps_an_entry_that_has_other_settings() {
+    for extra in ["X-Proxy: abc", "OAuth: client_id configured", "Timeout: 5000ms"] {
+        let claude = Claude::new().with("local", MCP_URL, REFERENCE);
+        fs::write(claude.file("extra"), format!("{extra}\n")).expect("write");
+        let run = claude.write();
+        assert_eq!(run.code, Some(0), "{extra}: {}", run.stdout);
+        assert_eq!(claude.calls(), ADD, "{extra}");
+        assert!(claude.entry("local").is_some(), "{extra}");
+        let item = &written(&run)[0];
+        let note = item["note"].as_str().expect("a note");
+        assert!(note.contains("It has other settings"), "{note}");
+        assert!(!note.contains("abc"), "the value of a header can be a secret: {note}");
+        assert_eq!(item["next"], "claude mcp remove --scope local mothtrap");
+    }
 }
 
 /// The entries of one folder that `--write` does not remove.

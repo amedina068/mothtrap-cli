@@ -100,9 +100,32 @@ struct Entry {
     /// True when the header has the env reference of the CLI. Claude Code
     /// shows a stored token as `[REDACTED]`.
     reference: bool,
+    /// True when the entry can have more than the new entry, for example a
+    /// second header. Then the CLI does not remove it.
+    more: bool,
 }
 
+/// The lines of `claude mcp get` that each HTTP entry has. The first line is
+/// the name of the entry, and the last line tells how to remove it.
+const ENTRY_LINES: [&str; 7] = [
+    "Scope:",
+    "Status:",
+    "Issue:",
+    "Type: http",
+    "URL:",
+    "Headers:",
+    "Authorization:",
+];
+
 impl Entry {
+    /// The entry that `claude mcp get` printed. A message on stderr can name
+    /// a setting that stdout does not show, for example `headersHelper`.
+    fn read(output: &Output) -> Self {
+        let mut entry = Self::parse(&String::from_utf8_lossy(&output.stdout));
+        entry.more |= !output.stderr.trim_ascii().is_empty();
+        entry
+    }
+
     fn parse(text: &str) -> Self {
         let value = |key: &str| {
             text.lines()
@@ -122,6 +145,12 @@ impl Entry {
             },
             url: value("URL:"),
             reference: value("Authorization:").is_some_and(|header| header == format!("Bearer ${{{TOKEN_ENV}}}")),
+            more: text
+                .lines()
+                .map(str::trim)
+                .skip(1)
+                .take_while(|line| !line.starts_with("To remove this server"))
+                .any(|line| !line.is_empty() && !ENTRY_LINES.iter().any(|known| line.starts_with(known))),
         }
     }
 }
@@ -130,10 +159,7 @@ impl Entry {
 /// not on PATH, the error has exit code 40 and `next` has the line.
 pub fn claude(instance: &Instance) -> Result<Written, Error> {
     let found = run_claude(instance, &["mcp", "get", SERVER_NAME])?;
-    let entry = found
-        .status
-        .success()
-        .then(|| Entry::parse(&String::from_utf8_lossy(&found.stdout)));
+    let entry = found.status.success().then(|| Entry::read(&found));
     let url = instance.mcp_url();
 
     match entry {
@@ -158,8 +184,8 @@ fn folder_entry(instance: &Instance, entry: &Entry) -> Result<Written, Error> {
     let change = if added { Change::Added } else { Change::Unchanged };
     let mut written = claude_written(instance, change);
 
-    // The new entry replaces this one in full, so nothing is lost.
-    if added && entry.scope == Scope::Local && same_url && entry.reference {
+    // Only an equal entry goes, so nothing is lost.
+    if added && entry.scope == Scope::Local && same_url && entry.reference && !entry.more {
         let removed = run_claude(instance, &["mcp", "remove", "--scope", "local", SERVER_NAME])?;
         if removed.status.success() {
             written.note = Some("The CLI removed the old entry, which worked only in this folder.".to_owned());
@@ -177,6 +203,9 @@ fn folder_entry(instance: &Instance, entry: &Entry) -> Result<Written, Error> {
         note.push_str(" It points to another URL.");
     } else if !entry.reference {
         note.push_str(" It holds its own token.");
+    }
+    if entry.more {
+        note.push_str(" It has other settings, for example a header.");
     }
     if !added {
         note.push_str(" After you remove it, run this command again to check the entry for all folders.");
@@ -565,6 +594,7 @@ mod tests {
                 scope: Scope::Other,
                 url: None,
                 reference: false,
+                more: false,
             }
         );
     }

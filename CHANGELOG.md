@@ -7,7 +7,7 @@ This file lists the changes that a user of `mothtrap` can see. The newest versio
 ### MCP
 
 - `mcp connect` adds the server to Claude Code for all your folders (`--scope user`). Before, the server was only in the folder where you ran the command. One connection opens all your projects.
-- With `--write`, the CLI replaces the entry that an older version added to the current folder. An entry that points to another URL or holds its own token stays, and the CLI prints the command that removes it.
+- With `--write`, the CLI replaces the entry that an older version added to the current folder. An entry that points to another URL, holds its own token or has other settings stays, and the CLI prints the command that removes it.
 - If the entry for all folders points to another URL, `--write` exits 40. Before, it said that nothing changed.
 - The configs of Codex and Cursor read `MOTHTRAP_CODEX_TOKEN` and `MOTHTRAP_CURSOR_TOKEN`. A config with `MOTHTRAP_TOKEN` stays as it is.
 - The printed line that sets the token has quotes. Without them, a shell reads the `|` of the token as a pipe.

@@ -418,7 +418,7 @@ The rules of `--write`:
 Claude Code can have an entry `mothtrap` that works only in the current folder. An older version of the CLI added such an entry. Claude Code uses it before the entry for all folders:
 
 - If the entry is equal to the new one, `--write` adds the server for all folders and then removes the old entry.
-- If the entry points to another URL, holds its own token or is in `.mcp.json`, it stays. The CLI adds the server for all folders and prints the command that removes the entry.
+- If the entry points to another URL, holds its own token, has other settings (for example a second header) or is in `.mcp.json`, it stays. The CLI adds the server for all folders and prints the command that removes the entry.
 - If the entry for all folders points to another URL, the CLI changes nothing. The command exits 40 with the code `claude_other_url`, and `next` has the command that removes the entry.
 
 `data` is `{client, lines, written}`. `lines` holds the printed lines. Each item of `written` is `{client, target, change, backup, note, next}`. `change` is `added`, `created`, `updated` or `unchanged`. `note` tells about the entry of the current folder, and `next` is the command that removes it.
