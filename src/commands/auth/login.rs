@@ -78,7 +78,7 @@ pub struct LoginArgs {
     #[arg(long, value_name = "NAME")]
     pub name: Option<String>,
 
-    /// The abilities of the token of the device login, comma-separated. The default is each product ability.
+    /// The abilities of the token of the device login, comma-separated. The default is each product ability but issues:delete.
     #[arg(long, value_name = "ABILITY,...", value_delimiter = ',')]
     pub abilities: Vec<String>,
 }
@@ -124,6 +124,9 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
             "Give the URL of the instance, for example: mothtrap auth login --url https://errors.example.com --with-token",
         ));
     };
+    // The new login also confirms its URL for the next commands, so a project
+    // file must not give it.
+    settings.confirmed_url()?;
     let base = client::base_url(&url.value)?;
     let page = me::token_page(&base);
     let messages = context.output.messages();
@@ -212,7 +215,7 @@ pub async fn run(args: &LoginArgs, context: &Context) -> Result<Reply, Error> {
 }
 
 /// The abilities of `--abilities`, with no spaces around them. No abilities
-/// gives `None`, so the server gives each product ability.
+/// gives `None`, so the server gives its default: each product ability but `issues:delete`.
 fn abilities(values: &[String]) -> Option<Vec<String>> {
     let abilities: Vec<String> = values
         .iter()

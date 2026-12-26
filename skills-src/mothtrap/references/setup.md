@@ -18,7 +18,7 @@ The server image has a binary with the same name. Run the client on your compute
 On server v0.8.0 or later, `mothtrap auth login --url <URL>` in a terminal starts the device login. The CLI shows a code and the approval page on stderr, and opens the page in a browser. A person logs in to the dashboard, makes sure that the page shows the same code, and approves the login. Then the CLI stores the token.
 
 - The token name is `mothtrap-cli on <host name>`. `--name` gives another name.
-- The token gets each product ability. `--abilities issues:read,issues:write` gives fewer abilities.
+- The token gets each product ability but `issues:delete`. `--abilities issues:read,issues:write` gives fewer abilities.
 - The CLI does not open a browser with `--no-browser`, in CI, over SSH, or on Linux with no display.
 - With no terminal, `auth login` does not start the device login. `--device` starts it. The code and the page go to stderr, in JSON mode as one line with `"event": "device_code"`.
 - An agent does not run the device login. A person must approve it, and the command waits up to 10 minutes.
@@ -61,6 +61,8 @@ The user config file holds one URL and one token. A login to another URL replace
 ```
 
 The user config file is `~/.config/mothtrap/config.toml`, or `$XDG_CONFIG_HOME/mothtrap/config.toml`. On Windows it is `%APPDATA%\mothtrap\config.toml`. The token of this file goes only to the URL of this file.
+
+If the URL comes only from `.mothtrap.json`, and it is not the URL of the last login, a token of the env, of `--token` or of the standard input does not go to it. The CLI exits 10 with the code `url_not_confirmed`. `mcp connect` has the same rule. Show the URL and the path of the file to the user. Set `MOTHTRAP_URL` only when the user says that the URL is correct.
 
 A value of digits only is a project id. Another value is a slug, or the organization slug and the project slug with one slash, for example `acme/shop`. A slug is unique in one organization only. If a slug matches projects in two organizations, the CLI exits 2, and each project is one more item in `errors`. The `next` of each item is the command for that project. Ask the user which project to use, then give the value of that `next`.
 
@@ -111,17 +113,18 @@ mothtrap skills read mothtrap-triage
 
 ## The MCP clients
 
-The instance serves an MCP server at `/mcp`. `mcp connect` prints the config of one client. It calls no server. With no URL, it exits 10.
+The instance serves an MCP server at `/mcp`. `mcp connect` prints the config of one client. It calls no server. With no URL, it exits 10. One connection opens all the projects of the user of the token.
 
 | `--client` | `--write` changes |
 |---|---|
-| `claude` | Runs `claude mcp add` for the server. |
+| `claude` | Runs `claude mcp add --scope user`, so the server is in all folders. |
 | `codex` | Sets `[mcp_servers.mothtrap]` in `~/.codex/config.toml`. |
 | `cursor` | Sets `mcpServers.mothtrap` in `~/.cursor/mcp.json`. |
 | `json` | Prints a generic `mcpServers` object. `--write` does not take it. |
 | `all` | The lines of `claude`, `codex` and `cursor`. |
 
-- No config holds the token. Each config holds only the name `MOTHTRAP_TOKEN`. Set `MOTHTRAP_TOKEN` in the env of the agent.
+- No config holds the token. Each config holds only the name of a variable: `MOTHTRAP_TOKEN` for Claude Code, `MOTHTRAP_CODEX_TOKEN` for Codex and `MOTHTRAP_CURSOR_TOKEN` for Cursor. Set the variable in the env of the agent.
+- If an item of `data.written` has a `note`, the current folder has its own Claude Code entry. Show the `note` and the `next` command to the user.
 - Before a change to a file, the CLI copies the file to `<file>.bak.<unix seconds>`.
 - A second run changes nothing.
 

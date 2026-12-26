@@ -1,9 +1,9 @@
 //! `mothtrap mcp connect`: the MCP config of Claude Code, Codex and Cursor.
 //!
-//! The files in `tests/fixtures/mcp-connect/` are the text output of the
-//! server command `mcp:connect --client=<client>` for
+//! The files in `tests/fixtures/mcp-connect/` hold the commands and the
+//! config of the server command `mcp:connect --client=<client>` for
 //! `APP_URL=https://errors.example.test`. The client must print the same
-//! lines for the same URL.
+//! commands for the same URL.
 //!
 //! Each test uses a temp home folder. No test writes to the real `~/.claude`,
 //! `~/.codex` or `~/.cursor`, and no test runs the real `claude` binary. The
@@ -163,22 +163,21 @@ fn a_trailing_slash_of_the_url_gives_the_same_lines() {
 }
 
 #[test]
-fn all_prints_the_three_clients_with_one_hint_and_one_admin_part() {
+fn all_prints_the_three_clients_with_one_admin_part() {
     let run = Home::new().run(&["mcp", "connect", "--client", "all"]);
     assert_eq!(run.code, Some(0), "{}", run.stderr);
 
-    // The server output of one client is: the hint (claude and codex only),
-    // the lines of the client, a blank line and the admin part (3 lines).
-    let parts = |client: &str| -> Vec<String> { fixture(client).lines().map(str::to_owned).collect() };
-    let claude = parts("claude");
-    let codex = parts("codex");
-    let cursor = parts("cursor");
-    let without_admin = |lines: &[String]| lines[..lines.len() - 3].to_vec();
-    let mut expected = without_admin(&claude);
-    expected.push(String::new());
-    expected.extend(without_admin(&codex[2..]));
-    expected.push(String::new());
-    expected.extend(cursor);
+    // The server output of one client ends with the admin part (3 lines).
+    let mut expected: Vec<String> = Vec::new();
+    for client in ["claude", "codex", "cursor"] {
+        let lines: Vec<String> = fixture(client).lines().map(str::to_owned).collect();
+        let end = if client == "cursor" {
+            lines.len()
+        } else {
+            lines.len() - 3
+        };
+        expected.extend_from_slice(&lines[..end]);
+    }
     assert_eq!(printed(&run), format!("{}\n", expected.join("\n")));
     assert_eq!(run.json()["data"]["client"], "all");
 }
@@ -227,7 +226,7 @@ fn write_with_the_json_client_is_a_usage_error() {
 fn cursor_entry() -> Value {
     json!({
         "url": "https://errors.example.test/mcp",
-        "headers": {"Authorization": "Bearer ${env:MOTHTRAP_TOKEN}"},
+        "headers": {"Authorization": "Bearer ${env:MOTHTRAP_CURSOR_TOKEN}"},
     })
 }
 
@@ -340,7 +339,7 @@ fn codex_write_creates_a_new_file() {
 
     assert_eq!(
         fs::read_to_string(home.codex()).expect("read"),
-        "[mcp_servers.mothtrap]\nurl = \"https://errors.example.test/mcp\"\nbearer_token_env_var = \"MOTHTRAP_TOKEN\"\n"
+        "[mcp_servers.mothtrap]\nurl = \"https://errors.example.test/mcp\"\nbearer_token_env_var = \"MOTHTRAP_CODEX_TOKEN\"\n"
     );
     let items = written(&run);
     assert_eq!(items[0]["client"], "codex");
@@ -370,7 +369,10 @@ fn codex_write_keeps_the_other_entries_and_the_comments() {
         toml::Value::Table(
             [
                 ("url".to_owned(), toml::Value::from("https://errors.example.test/mcp")),
-                ("bearer_token_env_var".to_owned(), toml::Value::from("MOTHTRAP_TOKEN")),
+                (
+                    "bearer_token_env_var".to_owned(),
+                    toml::Value::from("MOTHTRAP_CODEX_TOKEN")
+                ),
             ]
             .into_iter()
             .collect()
@@ -428,68 +430,249 @@ fn codex_write_stops_on_malformed_toml_and_changes_nothing() {
 
 // Claude Code
 
-/// A fake `claude` binary. `claude mcp get mothtrap` exits 0 after an
-/// `add`. Each `add` writes its arguments, one on each line, to
-/// `<home>/claude-add-args.log`.
+/// A fake `claude` binary with one entry for each scope. It has the texts of
+/// Claude Code 2.1.354. The files `<home>/claude-local` and
+/// `<home>/claude-user` are the entries: the URL, then the header. As the
+/// real binary, `get` shows only the entry that Claude Code uses, and `add`
+/// refuses a second entry in one scope. Each `add` and `remove` goes to
+/// `<home>/claude-calls.log`, with one argument on each line.
 #[cfg(unix)]
 fn fake_claude(dir: &Path) {
     use std::os::unix::fs::PermissionsExt;
 
     let script = r#"#!/bin/sh
+show() {
+  { read -r url; read -r header; } < "$HOME/claude-$1"
+  printf 'mothtrap:\n  Scope: %s\n  Status: x Failed to connect\n  Type: http\n' "$2"
+  printf '  URL: %s\n  Headers:\n    %s\n' "$url" "$header"
+  if [ -f "$HOME/claude-extra" ]; then while read -r line; do echo "    $line"; done < "$HOME/claude-extra"; fi
+  printf '\nTo remove this server, run: claude mcp remove mothtrap -s %s\n' "$1"
+}
+if [ "$2" = get ]; then
+  if [ -f "$HOME/claude-local" ]; then show local "Local config (private to you in this project)"; exit 0; fi
+  if [ -f "$HOME/claude-project" ]; then show project "Project config (shared via .mcp.json)"; exit 0; fi
+  if [ -f "$HOME/claude-user" ]; then show user "User config (available in all your projects)"; exit 0; fi
+  echo "No MCP server named \"$3\"." >&2
+  exit 1
+fi
+for arg in "$@"; do printf '%s\n' "$arg" >> "$HOME/claude-calls.log"; done
+[ "$3" = --scope ] || exit 2
 case "$2" in
-  get)
-    if [ -f "$HOME/claude-has-mothtrap" ]; then exit 0; fi
-    echo "No MCP server found with name: $3" >&2
-    exit 1
-    ;;
   add)
-    : > "$HOME/claude-has-mothtrap"
-    for arg in "$@"; do printf '%s\n' "$arg" >> "$HOME/claude-add-args.log"; done
-    exit 0
+    if [ -f "$HOME/claude-$4" ]; then
+      echo "MCP server mothtrap already exists in $4 config" >&2
+      exit 1
+    fi
+    printf '%s\n%s\n' "$8" "${10}" > "$HOME/claude-$4"
+    ;;
+  remove)
+    if [ -f "$HOME/claude-remove-fails" ]; then echo "cannot remove" >&2; exit 1; fi
+    PATH=/usr/bin:/bin rm "$HOME/claude-$4"
     ;;
 esac
-exit 2
 "#;
     let path = dir.join("claude");
     fs::write(&path, script).expect("write the fake claude");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
+const MCP_URL: &str = "https://errors.example.test/mcp";
+const REFERENCE: &str = "Authorization: Bearer ${MOTHTRAP_TOKEN}";
+/// Claude Code shows a stored token as this text.
+const STORED_TOKEN: &str = "Authorization: [REDACTED]";
+const ADD: &str = "mcp\nadd\n--scope\nuser\n--transport\nhttp\nmothtrap\nhttps://errors.example.test/mcp\n--header\nAuthorization: Bearer ${MOTHTRAP_TOKEN}\n";
+const REMOVE_LOCAL: &str = "mcp\nremove\n--scope\nlocal\nmothtrap\n";
+
+/// A home folder with the fake `claude` on PATH.
+#[cfg(unix)]
+struct Claude {
+    home: Home,
+    bin: TempDir,
+}
+
+#[cfg(unix)]
+impl Claude {
+    fn new() -> Self {
+        let bin = TempDir::new().expect("a bin folder");
+        fake_claude(bin.path());
+        Self { home: Home::new(), bin }
+    }
+
+    fn with(self, scope: &str, url: &str, header: &str) -> Self {
+        fs::write(self.file(scope), format!("{url}\n{header}\n")).expect("write an entry");
+        self
+    }
+
+    fn file(&self, scope: &str) -> PathBuf {
+        self.home.path().join(format!("claude-{scope}"))
+    }
+
+    fn entry(&self, scope: &str) -> Option<String> {
+        fs::read_to_string(self.file(scope)).ok()
+    }
+
+    fn calls(&self) -> String {
+        fs::read_to_string(self.home.path().join("claude-calls.log")).unwrap_or_default()
+    }
+
+    fn write(&self) -> Run {
+        self.run(&["mcp", "connect", "--client", "claude", "--write"])
+    }
+
+    fn run(&self, args: &[&str]) -> Run {
+        self.home
+            .cli(args)
+            .env("PATH", &self.bin.path().display().to_string())
+            .run_blocking()
+    }
+}
+
 #[cfg(unix)]
 #[test]
-fn claude_write_runs_claude_mcp_add_with_the_env_reference() {
-    let home = Home::new();
-    let bin = TempDir::new().expect("a bin folder");
-    fake_claude(bin.path());
-    let path = bin.path().display().to_string();
-
-    let run = home
-        .cli(&["mcp", "connect", "--client", "claude", "--write"])
-        .env("PATH", &path)
-        .run_blocking();
+fn claude_write_adds_the_server_for_all_folders_with_the_env_reference() {
+    let claude = Claude::new();
+    let run = claude.write();
     assert_eq!(run.code, Some(0), "{}", run.stdout);
-
-    let args = fs::read_to_string(home.path().join("claude-add-args.log")).expect("claude ran");
-    assert_eq!(
-        args,
-        "mcp\nadd\n--transport\nhttp\nmothtrap\nhttps://errors.example.test/mcp\n--header\nAuthorization: Bearer ${MOTHTRAP_TOKEN}\n"
-    );
+    assert_eq!(claude.calls(), ADD);
     let items = written(&run);
     assert_eq!(items[0]["client"], "claude");
     assert_eq!(items[0]["change"], "added");
-    home.assert_no_token();
+    assert_eq!(items[0]["note"], Value::Null);
+    assert_eq!(items[0]["next"], Value::Null);
+    claude.home.assert_no_token();
 
-    let second = home
-        .cli(&["mcp", "connect", "--client", "claude", "--write"])
-        .env("PATH", &path)
-        .run_blocking();
+    let second = claude.write();
     assert_eq!(second.code, Some(0), "{}", second.stdout);
     assert_eq!(written(&second)[0]["change"], "unchanged");
-    assert_eq!(
-        fs::read_to_string(home.path().join("claude-add-args.log")).expect("read"),
-        args,
-        "the second run must not call claude mcp add"
+    assert_eq!(claude.calls(), ADD, "the second run must not call claude mcp add");
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_write_moves_the_entry_of_an_old_cli_to_all_folders() {
+    let claude = Claude::new().with("local", MCP_URL, REFERENCE);
+    let run = claude.write();
+    assert_eq!(run.code, Some(0), "{}", run.stdout);
+    assert_eq!(claude.calls(), format!("{ADD}{REMOVE_LOCAL}"), "add first, then remove");
+    assert_eq!(claude.entry("local"), None);
+    let item = &written(&run)[0];
+    assert_eq!(item["change"], "added");
+    assert_eq!(item["next"], Value::Null);
+    assert!(
+        item["note"].as_str().expect("a note").contains("only in this folder"),
+        "{item}"
     );
+}
+
+/// The new entry has only the URL and the token, so the CLI must not remove an
+/// entry that has more. The lines are from `claude mcp get` of 2.1.354.
+#[cfg(unix)]
+#[test]
+fn claude_write_keeps_an_entry_that_has_other_settings() {
+    for extra in ["X-Proxy: abc", "OAuth: client_id configured", "Timeout: 5000ms"] {
+        let claude = Claude::new().with("local", MCP_URL, REFERENCE);
+        fs::write(claude.file("extra"), format!("{extra}\n")).expect("write");
+        let run = claude.write();
+        assert_eq!(run.code, Some(0), "{extra}: {}", run.stdout);
+        assert_eq!(claude.calls(), ADD, "{extra}");
+        assert!(claude.entry("local").is_some(), "{extra}");
+        let item = &written(&run)[0];
+        let note = item["note"].as_str().expect("a note");
+        assert!(note.contains("It has other settings"), "{note}");
+        assert!(!note.contains("abc"), "the value of a header can be a secret: {note}");
+        assert_eq!(item["next"], "claude mcp remove --scope local mothtrap");
+    }
+}
+
+/// The entries of one folder that `--write` does not remove.
+#[cfg(unix)]
+#[test]
+fn claude_write_keeps_an_entry_that_it_cannot_replace_and_gives_the_command() {
+    for (scope, url, header, reason) in [
+        ("local", MCP_URL, STORED_TOKEN, "It holds its own token"),
+        (
+            "local",
+            "https://other.example.test/mcp",
+            REFERENCE,
+            "It points to another URL",
+        ),
+        (
+            "local",
+            "https://errors.example.test/mcp/old",
+            REFERENCE,
+            "It points to another URL",
+        ),
+        ("project", MCP_URL, REFERENCE, ".mcp.json"),
+    ] {
+        let claude = Claude::new().with(scope, url, header);
+        let run = claude.write();
+        assert_eq!(run.code, Some(0), "{scope} {url}: {}", run.stdout);
+        assert_eq!(claude.calls(), ADD, "{scope} {url}");
+        assert_eq!(claude.entry(scope), Some(format!("{url}\n{header}\n")));
+        let item = &written(&run)[0];
+        assert_eq!(item["change"], "added");
+        let note = item["note"].as_str().expect("a note");
+        assert!(note.contains("only in this folder"), "{note}");
+        assert!(note.contains(reason), "{note}");
+        assert!(!note.contains("other.example.test"), "{note}");
+        assert_eq!(item["next"], format!("claude mcp remove --scope {scope} mothtrap"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_write_keeps_the_local_entry_when_the_user_entry_exists() {
+    // `get` does not show the user entry, so its URL is not known.
+    let claude =
+        Claude::new()
+            .with("local", MCP_URL, REFERENCE)
+            .with("user", "https://other.example.test/mcp", REFERENCE);
+    let run = claude.write();
+    assert_eq!(run.code, Some(0), "{}", run.stdout);
+    assert_eq!(claude.calls(), ADD);
+    let item = &written(&run)[0];
+    assert_eq!(item["change"], "unchanged");
+    assert!(
+        item["note"].as_str().expect("a note").contains("only in this folder"),
+        "{item}"
+    );
+    assert_eq!(item["next"], "claude mcp remove --scope local mothtrap");
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_write_gives_the_command_when_the_remove_fails() {
+    let claude = Claude::new().with("local", MCP_URL, REFERENCE);
+    fs::write(claude.file("remove-fails"), "").expect("write");
+    let run = claude.write();
+    assert_eq!(run.code, Some(0), "{}", run.stdout);
+    let item = &written(&run)[0];
+    assert_eq!(item["change"], "added");
+    assert_eq!(item["next"], "claude mcp remove --scope local mothtrap");
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_write_stops_when_the_user_entry_has_another_url() {
+    let claude = Claude::new().with("user", "https://other.example.test/mcp", REFERENCE);
+    let run = claude.write();
+    assert_eq!(run.code, Some(40), "{}", run.stdout);
+    let json = run.json();
+    let error = &json["errors"][0];
+    assert_eq!(error["code"], "claude_other_url");
+    assert_eq!(error["next"], "claude mcp remove --scope user mothtrap");
+    assert_eq!(claude.calls(), "", "the entry stays");
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_with_no_write_starts_no_claude_command() {
+    let claude = Claude::new().with("local", MCP_URL, REFERENCE);
+    let run = claude.run(&["mcp", "connect", "--client", "claude"]);
+    assert_eq!(run.code, Some(0), "{}", run.stdout);
+    assert_eq!(printed(&run), fixture("claude"));
+    assert_eq!(claude.calls(), "");
+    assert!(claude.entry("local").is_some());
 }
 
 #[test]
@@ -507,7 +690,7 @@ fn claude_write_with_no_claude_binary_prints_the_line_and_exits_40() {
     assert_eq!(error["code"], "claude_not_found");
     assert_eq!(
         error["next"],
-        "claude mcp add --transport http mothtrap https://errors.example.test/mcp --header 'Authorization: Bearer ${MOTHTRAP_TOKEN}'"
+        "claude mcp add --scope user --transport http mothtrap https://errors.example.test/mcp --header 'Authorization: Bearer ${MOTHTRAP_TOKEN}'"
     );
     assert_eq!(printed(&run), fixture("claude"));
 }

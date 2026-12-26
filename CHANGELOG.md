@@ -4,6 +4,23 @@ This file lists the changes that a user of `mothtrap` can see. The newest versio
 
 ## Unreleased
 
+### Security
+
+- A token from `MOTHTRAP_TOKEN`, `--token` or the standard input goes to the URL of `.mothtrap.json` only if it is the URL of your last `auth login`. Before, a cloned repo or a pull request was able to change this file and get the token.
+- **If your CI sets only `MOTHTRAP_TOKEN`, add one line to the env of the job:** `MOTHTRAP_URL: https://errors.example.com`, with the URL of your instance. Without this line, the CLI stops with exit code 10 and the code `url_not_confirmed`.
+- `auth login` needs `--url` or `MOTHTRAP_URL` when only `.mothtrap.json` gives a new URL.
+- `mcp connect` has the same rule with and without `--write`, because the agent sends its token to this URL.
+
+### MCP
+
+- `mcp connect` adds the server to Claude Code for all your folders (`--scope user`). Before, the server was only in the folder where you ran the command. One connection opens all your projects.
+- With `--write`, the CLI replaces the entry that an older version added to the current folder. An entry that points to another URL, holds its own token or has other settings stays, and the CLI prints the command that removes it.
+- If the entry for all folders points to another URL, `--write` exits 40. Before, it said that nothing changed.
+- The configs of Codex and Cursor read `MOTHTRAP_CODEX_TOKEN` and `MOTHTRAP_CURSOR_TOKEN`. A config with `MOTHTRAP_TOKEN` stays as it is.
+- The printed line that sets the token has quotes. Without them, a shell reads the `|` of the token as a pipe.
+- The printed lines start the instance-admin server in its own Claude Code session.
+- `written` of `mcp connect --write` has two new fields, `note` and `next`.
+
 ### Source maps
 
 - `mothtrap sourcemaps upload` works with no argument. It finds the build folder, the release and the map names. `--release`, `--url-prefix` and the path are now optional.
