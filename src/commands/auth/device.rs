@@ -49,7 +49,7 @@ const COMMAND: &str = "client.auth.login";
 pub struct DeviceLogin {
     /// `client_name`: the name of the new token.
     pub client_name: String,
-    /// `abilities`, or `None` for each product ability.
+    /// `abilities`, or `None` for the default of the server.
     pub abilities: Option<Vec<String>>,
     /// `--no-browser`.
     pub no_browser: bool,

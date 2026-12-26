@@ -1,6 +1,9 @@
-# Set the token first. Create one on https://errors.example.test/settings/tokens, or run docker exec mothtrap mothtrap token:create --name=agent.
-export MOTHTRAP_TOKEN=<token>
-claude mcp add --transport http mothtrap https://errors.example.test/mcp --header "Authorization: Bearer ${MOTHTRAP_TOKEN}"
+# Set the token first. To make one, open https://errors.example.test/settings/tokens, or run docker exec mothtrap mothtrap mcp:connect --client=claude --token=new.
+export MOTHTRAP_TOKEN='<token>'
+claude mcp add --scope user --transport http mothtrap https://errors.example.test/mcp --header "Authorization: Bearer ${MOTHTRAP_TOKEN}"
 
-# The instance-admin server runs over stdio on the server:
-claude mcp add mothtrap-admin -- ssh <host> docker exec -i mothtrap mothtrap mcp:start mothtrap-admin
+# Claude Code stores the real token in ~/.claude.json, so you can close the terminal after this step. If Claude Code says that mothtrap already exists, run claude mcp remove --scope user mothtrap first.
+
+# Do not use mothtrap-admin in a session that has mothtrap. Any person can send an error with a public browser key, and its text can ask the agent to use an admin tool.
+# This command starts a Claude Code session with only the instance-admin server:
+claude --strict-mcp-config --mcp-config '{"mcpServers":{"mothtrap-admin":{"command":"ssh","args":["<host>","docker exec -i mothtrap mothtrap mcp:start mothtrap-admin"]}}}'

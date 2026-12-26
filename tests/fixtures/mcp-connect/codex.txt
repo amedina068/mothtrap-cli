@@ -1,11 +1,14 @@
-# Set the token first. Create one on https://errors.example.test/settings/tokens, or run docker exec mothtrap mothtrap token:create --name=agent.
-export MOTHTRAP_TOKEN=<token>
-codex mcp add mothtrap --url https://errors.example.test/mcp --bearer-token-env-var MOTHTRAP_TOKEN
+# Set the token first. To make one, open https://errors.example.test/settings/tokens, or run docker exec mothtrap mothtrap mcp:connect --client=codex --token=new.
+export MOTHTRAP_CODEX_TOKEN='<token>' && printf "\nexport MOTHTRAP_CODEX_TOKEN='%s'\n" "$MOTHTRAP_CODEX_TOKEN" >> "${ZSH_VERSION:+${ZDOTDIR:-$HOME}/.zshrc}${BASH_VERSION:+$HOME/.bashrc}"
+codex mcp add mothtrap --url https://errors.example.test/mcp --bearer-token-env-var MOTHTRAP_CODEX_TOKEN
 
 # Or add this to ~/.codex/config.toml:
 [mcp_servers.mothtrap]
 url = "https://errors.example.test/mcp"
-bearer_token_env_var = "MOTHTRAP_TOKEN"
+bearer_token_env_var = "MOTHTRAP_CODEX_TOKEN"
 
-# The instance-admin server runs over stdio on the server:
-claude mcp add mothtrap-admin -- ssh <host> docker exec -i mothtrap mothtrap mcp:start mothtrap-admin
+# Codex stores only the name MOTHTRAP_CODEX_TOKEN in ~/.codex/config.toml. It reads the token at each start, so start it from this terminal or from a new one.
+
+# Do not use mothtrap-admin in a session that has mothtrap. Any person can send an error with a public browser key, and its text can ask the agent to use an admin tool.
+# This command starts a Claude Code session with only the instance-admin server:
+claude --strict-mcp-config --mcp-config '{"mcpServers":{"mothtrap-admin":{"command":"ssh","args":["<host>","docker exec -i mothtrap mothtrap mcp:start mothtrap-admin"]}}}'
