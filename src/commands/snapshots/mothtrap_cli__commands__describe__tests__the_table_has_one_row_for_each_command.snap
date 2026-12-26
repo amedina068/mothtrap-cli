@@ -27,7 +27,7 @@ skills read        no      Print one file of an embedded skill with no install, 
 skills install     yes     Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents
 skills status      no      Compare the installed skills with this version in each agent folder of the project and of the home folder
 skills uninstall   yes     Remove the skill files that the CLI wrote. Files that a person changed stay. The default agents are all three
-mcp connect        yes     Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN
+mcp connect        yes     Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. One connection opens all your projects
 doctor             no      Check the URL, the server, the token, the abilities, the project, the clock and the agent skills of this computer
 api                yes     Call any /api/v1 route with the token. The data is the answer body
 commands           no      Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes

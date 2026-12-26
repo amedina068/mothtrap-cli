@@ -60,7 +60,7 @@ gh attestation verify mothtrap-cli-x86_64-unknown-linux-musl.tar.xz --repo amedi
 | `mothtrap skills install` | Write the skills to the agent folders of the project. Add `--global` for the home folder, `--agent` to choose the folders, `--dry-run` to see the files first, and `--force` to replace the files that a person changed. |
 | `mothtrap skills status` | Compare the installed skills with this version, in each agent folder of the project and of the home folder. |
 | `mothtrap skills uninstall` | Remove the skill files that the CLI wrote. The files that a person changed stay. |
-| `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance. Add `--write` to apply it. The token stays in `MOTHTRAP_TOKEN`. |
+| `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance. Add `--write` to apply it. One connection opens all your projects. |
 | `mothtrap api <METHOD> <PATH>` | Call any `/api/v1` route with the token. Send a JSON body with `-d` (the JSON text, `@file` or `-` for stdin). Add `--paginate` to a `GET` to follow the cursor and get all the items. |
 | `mothtrap commands [NAME] [--json]` | Describe each command: the arguments, the flags, the examples, the API route, the ability and the exit codes. An agent can learn the CLI in one call with `--json`. |
 | `mothtrap completion <SHELL>` | Print the completion script for `bash`, `zsh`, `fish` or `powershell`. |
@@ -109,7 +109,7 @@ The device login does these steps:
 
 The CLI does not open a browser with `--no-browser`, in CI, over SSH, or on Linux with no `DISPLAY` and no `WAYLAND_DISPLAY`. Then open the page on any computer. `MOTHTRAP_BROWSER` names another opener program. The CLI gives it the URL as one argument, with no shell.
 
-The token gets each product ability. To give fewer abilities, add `--abilities`, for example `--abilities issues:read,issues:write`.
+The token gets each product ability but `issues:delete`. To give fewer abilities, add `--abilities`, for example `--abilities issues:read,issues:write`.
 
 Results of the device login:
 
@@ -385,7 +385,7 @@ The repo also has the generated skills in [`skills/`](skills/), so `npx skills a
 
 ### MCP clients
 
-The instance serves an MCP server at `/mcp`. The MCP client sends the API token as a Bearer token. `mcp connect` prints the config that connects a client to this server. It uses the URL of the CLI and calls no server. With no URL, it exits 10.
+The instance serves an MCP server at `/mcp`. The MCP client sends the API token as a Bearer token. One connection opens all the projects of the user of the token, so you do not need one connection for each project. `mcp connect` prints the config that connects a client to this server. It uses the URL of the CLI and calls no server. With no URL, it exits 10.
 
 ```sh
 mothtrap mcp connect --client claude
@@ -394,19 +394,20 @@ mothtrap mcp connect --client cursor --write
 mothtrap mcp connect --client all --write
 ```
 
-`--client` is `claude` (the default), `codex`, `cursor`, `json` or `all`. `json` prints a generic `mcpServers` object for other clients. `all` prints the lines of `claude`, `codex` and `cursor`. The lines are equal to the output of the server command `docker exec mothtrap mothtrap mcp:connect --client=<client>`.
+`--client` is `claude` (the default), `codex`, `cursor`, `json` or `all`. `json` prints a generic `mcpServers` object for other clients. `all` prints the lines of `claude`, `codex` and `cursor`. The commands are the same as in the server command `docker exec mothtrap mothtrap mcp:connect --client=<client>`.
 
 `--write` applies the config:
 
 | Client | Change |
 |---|---|
-| `claude` | The CLI runs `claude mcp add --transport http mothtrap <url>/mcp --header "Authorization: Bearer ${MOTHTRAP_TOKEN}"`. No shell runs it, so Claude Code gets the text `${MOTHTRAP_TOKEN}`. If `claude mcp get mothtrap` finds the server, the CLI changes nothing. |
-| `codex` | The CLI sets the table `[mcp_servers.mothtrap]` in `~/.codex/config.toml` to `url` and `bearer_token_env_var = "MOTHTRAP_TOKEN"`. |
-| `cursor` | The CLI sets `mcpServers.mothtrap` in `~/.cursor/mcp.json` to `url` and the header `Authorization: Bearer ${env:MOTHTRAP_TOKEN}`. |
+| `claude` | The CLI runs `claude mcp add --scope user --transport http mothtrap <url>/mcp --header "Authorization: Bearer ${MOTHTRAP_TOKEN}"`. With `--scope user`, the server is in all your folders. No shell runs the command, so Claude Code gets the text `${MOTHTRAP_TOKEN}`. |
+| `codex` | The CLI sets the table `[mcp_servers.mothtrap]` in `~/.codex/config.toml` to `url` and `bearer_token_env_var = "MOTHTRAP_CODEX_TOKEN"`. |
+| `cursor` | The CLI sets `mcpServers.mothtrap` in `~/.cursor/mcp.json` to `url` and the header `Authorization: Bearer ${env:MOTHTRAP_CURSOR_TOKEN}`. |
 
 The rules of `--write`:
 
-- No config holds the token. Each config holds only the name `MOTHTRAP_TOKEN`. Set `MOTHTRAP_TOKEN` in the env of the agent.
+- No config holds the token. Each config holds only the name of a variable. Set this variable in the env of the agent, because the agent reads it at each start. The variable of Claude Code is `MOTHTRAP_TOKEN`. If you set it in all your terminals, this CLI also uses it, in place of the token of `auth login`.
+- Codex and Cursor have their own variables. Thus each agent can have its own token, and the token of an agent does not replace the token of this CLI. A config with `MOTHTRAP_TOKEN` of an older CLI stays as it is and continues to work.
 - The other entries of a file stay. The comments of `config.toml` stay too.
 - Before a change to a file, the CLI copies the file to `<file>.bak.<unix seconds>`. Then it writes a temp file and renames it.
 - A second run changes nothing and makes no backup.
@@ -414,7 +415,13 @@ The rules of `--write`:
 - If the `claude` command is not on PATH, the command exits 40. `next` has the `claude mcp add` line with the header in single quotes, so the shell does not put the token into the line.
 - `--write` does not take `--client json`. That gives exit 2.
 
-`data` is `{client, lines, written}`. `lines` holds the printed lines. Each item of `written` is `{client, target, change, backup}`. `change` is `added`, `created`, `updated` or `unchanged`.
+Claude Code can have an entry `mothtrap` that works only in the current folder. An older version of the CLI added such an entry. Claude Code uses it before the entry for all folders:
+
+- If the entry is equal to the new one, `--write` adds the server for all folders and then removes the old entry.
+- If the entry points to another URL, holds its own token, has other settings (for example a second header) or is in `.mcp.json`, it stays. The CLI adds the server for all folders and prints the command that removes the entry.
+- If the entry for all folders points to another URL, the CLI changes nothing. The command exits 40 with the code `claude_other_url`, and `next` has the command that removes the entry.
+
+`data` is `{client, lines, written}`. `lines` holds the printed lines. Each item of `written` is `{client, target, change, backup, note, next}`. `change` is `added`, `created`, `updated` or `unchanged`. `note` tells about the entry of the current folder, and `next` is the command that removes it.
 
 ### Global flags
 

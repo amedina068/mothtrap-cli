@@ -123,7 +123,7 @@ mothtrap skills uninstall --global --agent claude
 
 ## mothtrap mcp connect
 
-Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN.
+Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. One connection opens all your projects.
 
 - Usage: `mothtrap mcp connect [OPTIONS]`
 - API route: none. The command runs on this computer only.
@@ -131,14 +131,14 @@ Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply 
 - Changes data: yes
 - Can stop so that a person acts (exit 15): no
 - Exit codes: `0`, `2`, `10`, `40`
-- JSON `data`: `{client, lines[], written[{client, target, change, backup}]}`
+- JSON `data`: `{client, lines[], written[{client, target, change, backup, note, next}]}`
 
 Flags:
 
 | Flag | Value | Default | Help |
 |---|---|---|---|
 | `--client CLIENT` | one of `claude`, `codex`, `cursor`, `json`, `all` | `claude` | The MCP client: claude (Claude Code), codex, cursor, json (a generic mcpServers object) or all (claude, codex and cursor). |
-| `--write` | none | off | Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. The files hold only the name MOTHTRAP_TOKEN, never the token. |
+| `--write` | none | off | Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. Claude Code gets the server for all folders. The configs hold only the name of a variable, never the token. |
 
 Examples:
 
@@ -147,4 +147,4 @@ mothtrap mcp connect --client claude
 mothtrap mcp connect --client cursor --write
 mothtrap mcp connect --client all --write
 ```
-<!-- mothtrap-cli-version: 0.2.1 sha256: 263dd06198453b4ab545f8e3270682e2d5af90fc665ec8fde0aca602d113ed30 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: c99da2756afd5b78f518bc7a39f0712f3b2998054ea7c2484cb92e08b5919567 -->
