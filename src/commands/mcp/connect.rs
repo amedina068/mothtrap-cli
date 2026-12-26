@@ -74,7 +74,10 @@ pub fn run(args: &ConnectArgs, context: &Context) -> Result<Reply, Error> {
     };
 
     let settings = context.settings()?;
-    let url = settings.require_url()?;
+    // The agent sends its token to this URL, so the rule is the same as for a
+    // request of the CLI. It is also the rule with no `--write`, because an
+    // agent can run a printed line with no question.
+    let url = settings.confirmed_url()?;
     let container = std::env::var(CONTAINER_ENV).ok();
     let instance = Instance::new(url, container.as_deref());
     let lines = instance.lines(args.client);

@@ -145,6 +145,7 @@ mod tests {
     #[test]
     fn the_local_data_masks_the_token_and_names_each_source() {
         let settings = Settings {
+            login_url: None,
             url: Some(Setting {
                 value: "https://x.example".to_owned(),
                 source: Source::Flag,

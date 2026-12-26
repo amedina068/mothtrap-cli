@@ -559,6 +559,11 @@ async fn the_flag_wins_over_the_env_and_the_env_wins_over_the_project_file() {
         json!({"url": file_server.uri(), "project": "shop"}).to_string(),
     )
     .expect("write the project file");
+    // The login confirms the URL of the project file.
+    let home = tempfile::tempdir().expect("a temp dir");
+    let login = support::config_file(home.path());
+    std::fs::create_dir_all(login.parent().expect("a parent")).expect("the config dir");
+    std::fs::write(&login, format!("url = \"{}\"\n", file_server.uri())).expect("write the config file");
     let nested = repo.path().join("src").join("app");
     std::fs::create_dir_all(&nested).expect("a nested dir");
 
@@ -570,6 +575,7 @@ async fn the_flag_wins_over_the_env_and_the_env_wins_over_the_project_file() {
     };
 
     let run = Cli::new()
+        .home_at(home.path())
         .cwd(&nested)
         .env("MOTHTRAP_TOKEN", TOKEN)
         .args(["api", "GET", "/projects/1"])
@@ -578,6 +584,7 @@ async fn the_flag_wins_over_the_env_and_the_env_wins_over_the_project_file() {
     assert_eq!(from(&run), "file", "{run:?}");
 
     let run = Cli::new()
+        .home_at(home.path())
         .cwd(&nested)
         .env("MOTHTRAP_TOKEN", TOKEN)
         .env("MOTHTRAP_URL", &env_server.uri())
@@ -587,6 +594,7 @@ async fn the_flag_wins_over_the_env_and_the_env_wins_over_the_project_file() {
     assert_eq!(from(&run), "env", "{run:?}");
 
     let run = Cli::new()
+        .home_at(home.path())
         .cwd(&nested)
         .env("MOTHTRAP_TOKEN", TOKEN)
         .env("MOTHTRAP_URL", &env_server.uri())

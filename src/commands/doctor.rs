@@ -332,6 +332,12 @@ fn url_check(settings: &Settings, found: &mut Found) -> Check {
         Ok(base) => base,
         Err(error) => return Check::fail(NAME, error),
     };
+    // Without a base, no check sends a request.
+    if settings.token.is_some()
+        && let Err(error) = settings.require_token()
+    {
+        return Check::fail(NAME, error);
+    }
     found.base = Some(base.clone());
     if client::is_plain_http_remote(&base) {
         return Check::warn(

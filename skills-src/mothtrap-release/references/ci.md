@@ -55,6 +55,7 @@ mothtrap deploys new --release "$(git rev-parse HEAD)" --env staging --commit "$
 | Step | Code | Cause | Fix |
 |---|---|---|---|
 | Each step | 10 | No token. | Set `MOTHTRAP_TOKEN` in the env of the job. |
+| Each step | 10 | The code is `url_not_confirmed`: the URL comes only from `.mothtrap.json`. | Set `MOTHTRAP_URL` in the env of the job. |
 | Each step | 11 | The server rejected the token, or the token expired. | Ask the user for a new token. |
 | Each step | 12 | The token has no `releases:write` ability. | Ask the user for a token with this ability. |
 | Each step | 13 | The organization role of the user is too low. | Tell the user. |
