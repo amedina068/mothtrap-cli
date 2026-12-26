@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use serde_json::{Value, json};
 
-use super::lines::{Client, Instance, TOKEN_ENV};
+use super::lines::{Client, Instance};
 use super::write::{self, Change, Written};
 use crate::commands::{Context, Reply};
 use crate::error::{Error, Kind};
@@ -32,7 +32,7 @@ pub const META: Meta = Meta {
     ],
     endpoint: None,
     ability: None,
-    data: "{client, lines[], written[{client, target, change, backup}]}",
+    data: "{client, lines[], written[{client, target, change, backup, note, next}]}",
     exit_codes: &[Kind::Usage, Kind::NoCredentials, Kind::LocalFile],
     writes: true,
     needs_person: false,
@@ -40,16 +40,12 @@ pub const META: Meta = Meta {
 
 /// The arguments of `mothtrap mcp connect`.
 #[derive(Debug, Clone, Args)]
-#[expect(
-    clippy::doc_markdown,
-    reason = "The doc comments are the help text, and the terminal shows backticks as they are."
-)]
 pub struct ConnectArgs {
     /// The MCP client: claude (Claude Code), codex, cursor, json (a generic mcpServers object) or all (claude, codex and cursor).
     #[arg(long, value_enum, default_value = "claude", value_name = "CLIENT")]
     pub client: Client,
 
-    /// Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. The files hold only the name MOTHTRAP_TOKEN, never the token.
+    /// Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. Claude Code gets the server for all folders. The configs hold only the name of a variable, never the token.
     #[arg(long)]
     pub write: bool,
 }
@@ -134,14 +130,15 @@ fn home() -> Result<PathBuf, Error> {
     })
 }
 
-/// The text of `--write`: one line for each client.
+/// The text of `--write`: the change of each client, the note of its folder
+/// entry, and the variable that a changed client reads.
 fn write_text(written: &[Written]) -> String {
-    let mut lines: Vec<String> = written
-        .iter()
-        .map(|item| match (item.client, item.change) {
-            ("claude", Change::Added) => "Added the MCP server mothtrap to Claude Code with claude mcp add.".to_owned(),
+    let mut lines = Vec::new();
+    for item in written {
+        lines.push(match (item.client, item.change) {
+            ("claude", Change::Added) => "Added the MCP server mothtrap to Claude Code for all folders.".to_owned(),
             ("claude", _) => {
-                "Claude Code already has an MCP server with the name mothtrap. Nothing changed.".to_owned()
+                "Claude Code already has the MCP server mothtrap for all folders. Nothing changed.".to_owned()
             }
             (_, Change::Created) => format!("Created {}.", item.target),
             (_, Change::Updated) => match &item.backup {
@@ -149,11 +146,21 @@ fn write_text(written: &[Written]) -> String {
                 None => format!("Updated {}.", item.target),
             },
             (_, _) => format!("{} already has the MCP server mothtrap. Nothing changed.", item.target),
-        })
-        .collect();
-    if written.iter().any(|item| item.change != Change::Unchanged) {
+        });
+        lines.extend(item.note.clone());
+        if let Some(next) = &item.next {
+            lines.push(format!("To remove it, run this in the same folder: {next}"));
+        }
+    }
+    for item in written.iter().filter(|item| item.change != Change::Unchanged) {
+        let (agent, client) = match item.client {
+            "claude" => ("Claude Code", Client::Claude),
+            "codex" => ("Codex", Client::Codex),
+            _ => ("Cursor", Client::Cursor),
+        };
         lines.push(format!(
-            "The config holds only the name {TOKEN_ENV}. Set {TOKEN_ENV} in the env of the agent, then start a new agent session."
+            "Set {} in the env of {agent}, then start {agent} again. The config holds only this name.",
+            client.token_env()
         ));
     }
     lines.join("\n")
@@ -171,19 +178,25 @@ mod tests {
                 target: "claude mcp add".to_owned(),
                 change: Change::Unchanged,
                 backup: None,
+                note: Some("This folder has its own entry, which works only in this folder.".to_owned()),
+                next: Some("claude mcp remove --scope local mothtrap".to_owned()),
             },
             Written {
                 client: "cursor",
                 target: "/h/.cursor/mcp.json".to_owned(),
                 change: Change::Updated,
                 backup: Some(PathBuf::from("/h/.cursor/mcp.json.bak.1")),
+                note: None,
+                next: None,
             },
         ];
         assert_eq!(
             write_text(&items),
-            "Claude Code already has an MCP server with the name mothtrap. Nothing changed.\n\
+            "Claude Code already has the MCP server mothtrap for all folders. Nothing changed.\n\
+             This folder has its own entry, which works only in this folder.\n\
+             To remove it, run this in the same folder: claude mcp remove --scope local mothtrap\n\
              Updated /h/.cursor/mcp.json. The backup is /h/.cursor/mcp.json.bak.1.\n\
-             The config holds only the name MOTHTRAP_TOKEN. Set MOTHTRAP_TOKEN in the env of the agent, then start a new agent session."
+             Set MOTHTRAP_CURSOR_TOKEN in the env of Cursor, then start Cursor again. The config holds only this name."
         );
     }
 
@@ -194,6 +207,8 @@ mod tests {
             target: "/h/.codex/config.toml".to_owned(),
             change: Change::Unchanged,
             backup: None,
+            note: None,
+            next: None,
         };
         assert_eq!(
             write_text(&[item]),

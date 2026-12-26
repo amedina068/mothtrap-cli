@@ -176,7 +176,7 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap skills install` | Write the skills to the agent folders of the project, or of the home folder with --global. The default agents are claude and agents. |
 | `mothtrap skills status` | Compare the installed skills with this version in each agent folder of the project and of the home folder. |
 | `mothtrap skills uninstall` | Remove the skill files that the CLI wrote. Files that a person changed stay. The default agents are all three. |
-| `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN. |
+| `mothtrap mcp connect` | Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. One connection opens all your projects. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/agents.md](references/agents.md).
 
@@ -187,4 +187,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap completion` | Print the shell completion script for bash, zsh, fish or PowerShell. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/tools.md](references/tools.md).
-<!-- mothtrap-cli-version: 0.2.1 sha256: 4ddb6bbe34477b0a33e8cda688131ac4429a2bee3e4aa731e74bc3ed05c82a57 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: d8bf630491de9fdacd8d6c7dadcd8d3a4486238b7b0e4a94af8d7a1e7a4c1213 -->

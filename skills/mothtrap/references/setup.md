@@ -18,7 +18,7 @@ The server image has a binary with the same name. Run the client on your compute
 On server v0.8.0 or later, `mothtrap auth login --url <URL>` in a terminal starts the device login. The CLI shows a code and the approval page on stderr, and opens the page in a browser. A person logs in to the dashboard, makes sure that the page shows the same code, and approves the login. Then the CLI stores the token.
 
 - The token name is `mothtrap-cli on <host name>`. `--name` gives another name.
-- The token gets each product ability. `--abilities issues:read,issues:write` gives fewer abilities.
+- The token gets each product ability but `issues:delete`. `--abilities issues:read,issues:write` gives fewer abilities.
 - The CLI does not open a browser with `--no-browser`, in CI, over SSH, or on Linux with no display.
 - With no terminal, `auth login` does not start the device login. `--device` starts it. The code and the page go to stderr, in JSON mode as one line with `"event": "device_code"`.
 - An agent does not run the device login. A person must approve it, and the command waits up to 10 minutes.
@@ -111,17 +111,18 @@ mothtrap skills read mothtrap-triage
 
 ## The MCP clients
 
-The instance serves an MCP server at `/mcp`. `mcp connect` prints the config of one client. It calls no server. With no URL, it exits 10.
+The instance serves an MCP server at `/mcp`. `mcp connect` prints the config of one client. It calls no server. With no URL, it exits 10. One connection opens all the projects of the user of the token.
 
 | `--client` | `--write` changes |
 |---|---|
-| `claude` | Runs `claude mcp add` for the server. |
+| `claude` | Runs `claude mcp add --scope user`, so the server is in all folders. |
 | `codex` | Sets `[mcp_servers.mothtrap]` in `~/.codex/config.toml`. |
 | `cursor` | Sets `mcpServers.mothtrap` in `~/.cursor/mcp.json`. |
 | `json` | Prints a generic `mcpServers` object. `--write` does not take it. |
 | `all` | The lines of `claude`, `codex` and `cursor`. |
 
-- No config holds the token. Each config holds only the name `MOTHTRAP_TOKEN`. Set `MOTHTRAP_TOKEN` in the env of the agent.
+- No config holds the token. Each config holds only the name of a variable: `MOTHTRAP_TOKEN` for Claude Code, `MOTHTRAP_CODEX_TOKEN` for Codex and `MOTHTRAP_CURSOR_TOKEN` for Cursor. Set the variable in the env of the agent.
+- If an item of `data.written` has a `note`, the current folder has its own Claude Code entry. Show the `note` and the `next` command to the user.
 - Before a change to a file, the CLI copies the file to `<file>.bak.<unix seconds>`.
 - A second run changes nothing.
 
@@ -142,4 +143,4 @@ mothtrap mcp connect --client all --write
 | `--fields FIELDS` | Keep only these fields of each record, for example --fields id,title. |
 | `--quiet` | Write no messages and no warnings to stderr. Errors still show. |
 | `--verbose` | Write each request and answer status to stderr. The token never shows. |
-<!-- mothtrap-cli-version: 0.2.1 sha256: a38f32dbce0e212c29e6622304522498f1c7bf09d29f531872cdd7eacca8af57 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 383511d5ff495305816fc943f424e66b5c353fa6e4983fcc6bc21c585073bf3f -->

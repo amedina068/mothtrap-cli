@@ -252,7 +252,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "values": [],
           "default": null,
           "required": false,
-          "help": "The abilities of the token of the device login, comma-separated. The default is each product ability"
+          "help": "The abilities of the token of the device login, comma-separated. The default is each product ability but issues:delete"
         }
       ],
       "examples": [
@@ -1642,7 +1642,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
     {
       "name": "mcp connect",
       "command": "client.mcp.connect",
-      "summary": "Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN",
+      "summary": "Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. One connection opens all your projects",
       "usage": "mothtrap mcp connect [OPTIONS]",
       "arguments": [],
       "flags": [
@@ -1670,7 +1670,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
           "values": [],
           "default": false,
           "required": false,
-          "help": "Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. The files hold only the name MOTHTRAP_TOKEN, never the token"
+          "help": "Apply the config: run claude mcp add, or change ~/.codex/config.toml and ~/.cursor/mcp.json after a backup. Claude Code gets the server for all folders. The configs hold only the name of a variable, never the token"
         }
       ],
       "examples": [
@@ -1680,7 +1680,7 @@ expression: "serde_json::to_string_pretty(&data).expect(\"JSON\")"
       ],
       "endpoint": null,
       "ability": null,
-      "data": "{client, lines[], written[{client, target, change, backup}]}",
+      "data": "{client, lines[], written[{client, target, change, backup, note, next}]}",
       "exit_codes": [
         0,
         2,
