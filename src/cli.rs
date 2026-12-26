@@ -280,11 +280,7 @@ pub enum SkillsCommand {
 
 /// The commands of `mothtrap mcp`.
 #[derive(Debug, Subcommand)]
-#[expect(
-    clippy::doc_markdown,
-    reason = "The doc comments are the help text, and the terminal shows backticks as they are."
-)]
 pub enum McpCommand {
-    /// Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. The token stays in MOTHTRAP_TOKEN.
+    /// Print the MCP config of Claude Code, Codex or Cursor for the instance, or apply it with --write. One connection opens all your projects.
     Connect(ConnectArgs),
 }

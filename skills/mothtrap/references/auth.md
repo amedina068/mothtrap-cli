@@ -22,7 +22,7 @@ Flags:
 | `--device` | none | off | Use the device login, also with no terminal: approve the login in a browser. It needs server v0.8.0 or later. |
 | `--no-browser` | none | off | Do not open a browser for the device login. The CLI shows the page and the code on stderr. |
 | `--name NAME` | text | none | The name of the token of the device login. The default is "mothtrap-cli on \<host name>". |
-| `--abilities ABILITY,...` | a list | none | The abilities of the token of the device login, comma-separated. The default is each product ability. |
+| `--abilities ABILITY,...` | a list | none | The abilities of the token of the device login, comma-separated. The default is each product ability but issues:delete. |
 
 Examples:
 
@@ -91,4 +91,4 @@ mothtrap doctor
 mothtrap doctor --project shop
 MOTHTRAP_URL=https://errors.example.com mothtrap doctor --json
 ```
-<!-- mothtrap-cli-version: 0.2.1 sha256: 25c607a271c10e191af4eee745711ddfe55dce39f74b31e50169365415e95e68 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 3332804f0fd105697b7c105050f705a9b877d941c7ccd1f32b3748f8834a655b -->

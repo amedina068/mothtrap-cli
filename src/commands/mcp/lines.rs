@@ -2,11 +2,12 @@
 //! `src/services/mcp_connect.rs` gives the values, and the text render of
 //! `src/console/mcp_connect.rs` gives the lines. For the same URL, the lines
 //! of one client are equal to the text output of the server command
-//! `mcp:connect --client=<client>`. The test fixtures in
-//! `tests/fixtures/mcp-connect/` hold that output.
+//! `mcp:connect --client=<client>`, with one difference: the hint names the
+//! page `/settings/tokens`, which each supported server has. The test
+//! fixtures in `tests/fixtures/mcp-connect/` hold that output.
 //!
 //! The client never has a new token, so each line uses the env reference of
-//! `MOTHTRAP_TOKEN`.
+//! the variable of the client ([`Client::token_env`]).
 
 use clap::ValueEnum;
 use serde::Serialize;
@@ -16,7 +17,7 @@ use serde_json::{Serializer, Value, json};
 /// The name of the MCP server in each client config.
 pub const SERVER_NAME: &str = "mothtrap";
 
-/// The env variable that holds the token. The configs hold only this name.
+/// The env variable of the CLI and of the Claude Code command.
 pub const TOKEN_ENV: &str = "MOTHTRAP_TOKEN";
 
 /// The name of the instance-admin MCP server of the server image.
@@ -30,6 +31,12 @@ pub const CODEX_PATH: &str = "~/.codex/config.toml";
 
 /// The path that the server prints for the Cursor config.
 pub const CURSOR_PATH: &str = "~/.cursor/mcp.json";
+
+/// The place of the token in the printed lines.
+const TOKEN_PLACE: &str = "<token>";
+
+/// Why the admin server and the product server must not share a session.
+const ADMIN_WARNING: &str = "Do not use mothtrap-admin in a session that has mothtrap. Any person can send an error with a public browser key, and its text can ask the agent to use an admin tool.";
 
 /// A value of `--client`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -55,6 +62,36 @@ impl Client {
             Self::Cursor => "cursor",
             Self::Json => "json",
             Self::All => "all",
+        }
+    }
+
+    /// The env variable that holds the token of the client. Codex and Cursor
+    /// read it at each start, so the variable stays in the shell. Their own
+    /// names keep that token apart from the token of this CLI.
+    pub fn token_env(self) -> &'static str {
+        match self {
+            Self::Claude | Self::All => TOKEN_ENV,
+            Self::Codex => "MOTHTRAP_CODEX_TOKEN",
+            Self::Cursor => "MOTHTRAP_CURSOR_TOKEN",
+            Self::Json => "MOTHTRAP_AGENT_TOKEN",
+        }
+    }
+
+    /// Where the client keeps the token.
+    fn note(self) -> &'static str {
+        match self {
+            Self::Claude | Self::All => {
+                "Claude Code stores the real token in ~/.claude.json, so you can close the terminal after this step. If Claude Code says that mothtrap already exists, run claude mcp remove --scope user mothtrap first."
+            }
+            Self::Codex => {
+                "Codex stores only the name MOTHTRAP_CODEX_TOKEN in ~/.codex/config.toml. It reads the token at each start, so start it from this terminal or from a new one."
+            }
+            Self::Cursor => {
+                "Cursor stores only the name MOTHTRAP_CURSOR_TOKEN. It reads the token at each start. Close Cursor, then run cursor . in this terminal."
+            }
+            Self::Json => {
+                "If your agent does not read variables in its config, put the token in place of ${MOTHTRAP_AGENT_TOKEN}. Then the file has the real token, so do not commit it."
+            }
         }
     }
 }
@@ -85,10 +122,11 @@ impl Instance {
         format!("{}/mcp", self.base)
     }
 
-    /// The `claude mcp add` line, as the server prints it.
+    /// The `claude mcp add` line, as the server prints it. The default scope
+    /// of `claude mcp add` is one folder, so the line needs `--scope user`.
     pub fn claude_command(&self) -> String {
         format!(
-            "claude mcp add --transport http {SERVER_NAME} {} --header \"Authorization: Bearer ${{{TOKEN_ENV}}}\"",
+            "claude mcp add --scope user --transport http {SERVER_NAME} {} --header \"Authorization: Bearer ${{{TOKEN_ENV}}}\"",
             self.mcp_url()
         )
     }
@@ -98,7 +136,7 @@ impl Instance {
     /// stores the reference and not the token.
     pub fn claude_command_literal(&self) -> String {
         format!(
-            "claude mcp add --transport http {SERVER_NAME} {} --header 'Authorization: Bearer ${{{TOKEN_ENV}}}'",
+            "claude mcp add --scope user --transport http {SERVER_NAME} {} --header 'Authorization: Bearer ${{{TOKEN_ENV}}}'",
             self.mcp_url()
         )
     }
@@ -109,6 +147,8 @@ impl Instance {
         vec![
             "mcp".to_owned(),
             "add".to_owned(),
+            "--scope".to_owned(),
+            "user".to_owned(),
             "--transport".to_owned(),
             "http".to_owned(),
             SERVER_NAME.to_owned(),
@@ -121,24 +161,26 @@ impl Instance {
     /// The `codex mcp add` line.
     pub fn codex_command(&self) -> String {
         format!(
-            "codex mcp add {SERVER_NAME} --url {} --bearer-token-env-var {TOKEN_ENV}",
-            self.mcp_url()
+            "codex mcp add {SERVER_NAME} --url {} --bearer-token-env-var {}",
+            self.mcp_url(),
+            Client::Codex.token_env()
         )
     }
 
     /// The `[mcp_servers.mothtrap]` table of `~/.codex/config.toml`.
     pub fn codex_toml(&self) -> String {
         format!(
-            "[mcp_servers.{SERVER_NAME}]\nurl = \"{}\"\nbearer_token_env_var = \"{TOKEN_ENV}\"\n",
-            self.mcp_url()
+            "[mcp_servers.{SERVER_NAME}]\nurl = \"{}\"\nbearer_token_env_var = \"{}\"\n",
+            self.mcp_url(),
+            Client::Codex.token_env()
         )
     }
 
     /// The `mothtrap` entry of `mcpServers` in `~/.cursor/mcp.json`.
-    pub fn cursor_entry(&self) -> Value {
+    pub fn cursor_entry(&self, token_env: &str) -> Value {
         json!({
             "url": self.mcp_url(),
-            "headers": { "Authorization": format!("Bearer ${{env:{TOKEN_ENV}}}") },
+            "headers": { "Authorization": format!("Bearer ${{env:{token_env}}}") },
         })
     }
 
@@ -147,42 +189,37 @@ impl Instance {
         json!({ "mcpServers": { SERVER_NAME: {
             "type": "http",
             "url": self.mcp_url(),
-            "headers": { "Authorization": format!("Bearer ${{{TOKEN_ENV}}}") },
+            "headers": { "Authorization": format!("Bearer ${{{}}}", Client::Json.token_env()) },
         } } })
     }
 
     /// The lines of the client. For `all`, the lines of claude, codex and
-    /// cursor, with one token hint and one admin part.
+    /// cursor, with one admin part.
     pub fn lines(&self, client: Client) -> Vec<String> {
+        let clients: &[Client] = match client {
+            Client::All => &[Client::Claude, Client::Codex, Client::Cursor],
+            _ => &[client],
+        };
         let mut lines = Vec::new();
-        match client {
-            Client::All => {
-                lines.extend(self.hint());
-                lines.extend(self.body(Client::Claude));
-                lines.push(String::new());
-                lines.extend(self.body(Client::Codex));
-                lines.push(String::new());
-                lines.extend(self.body(Client::Cursor));
-            }
-            Client::Claude | Client::Codex => {
-                lines.extend(self.hint());
-                lines.extend(self.body(client));
-            }
-            Client::Cursor | Client::Json => lines.extend(self.body(client)),
+        for client in clients {
+            lines.extend(self.hint(*client));
+            lines.extend(self.body(*client));
+            lines.extend([String::new(), format!("# {}", client.note()), String::new()]);
         }
         lines.extend(self.admin());
         lines
     }
 
-    /// The server prints this hint for claude and codex when it did not
-    /// make a token.
-    fn hint(&self) -> Vec<String> {
+    /// Where to get a token, and the line that sets it.
+    fn hint(&self, client: Client) -> Vec<String> {
         vec![
             format!(
-                "# Set the token first. Create one on {}/settings/tokens, or run docker exec {} mothtrap token:create --name=agent.",
-                self.base, self.container
+                "# Set the token first. To make one, open {}/settings/tokens, or run docker exec {} mothtrap mcp:connect --client={} --token=new.",
+                self.base,
+                self.container,
+                client.name()
             ),
-            format!("export {TOKEN_ENV}=<token>"),
+            token_line(client),
         ]
     }
 
@@ -198,7 +235,7 @@ impl Instance {
             }
             Client::Cursor => {
                 lines.push(format!("# {CURSOR_PATH}"));
-                let config = json!({ "mcpServers": { SERVER_NAME: self.cursor_entry() } });
+                let config = json!({ "mcpServers": { SERVER_NAME: self.cursor_entry(client.token_env()) } });
                 lines.extend(pretty(&config).lines().map(str::to_owned));
             }
             Client::Json => lines.extend(pretty(&self.json_config()).lines().map(str::to_owned)),
@@ -207,17 +244,37 @@ impl Instance {
         lines
     }
 
-    /// The instance-admin server runs over stdio on the server.
+    /// The instance-admin server runs over stdio on the server. The command
+    /// starts a session that has only this server.
     fn admin(&self) -> Vec<String> {
+        let command = format!(
+            "docker exec -i {} mothtrap mcp:start {ADMIN_HANDLE}",
+            shell_word(&self.container)
+        );
+        let config = json!({ "mcpServers": { ADMIN_HANDLE: { "command": "ssh", "args": ["<host>", command] } } });
         vec![
-            String::new(),
-            "# The instance-admin server runs over stdio on the server:".to_owned(),
+            format!("# {ADMIN_WARNING}"),
+            "# This command starts a Claude Code session with only the instance-admin server:".to_owned(),
             format!(
-                "claude mcp add {ADMIN_HANDLE} -- ssh <host> docker exec -i {} mothtrap mcp:start {ADMIN_HANDLE}",
-                shell_word(&self.container)
+                "claude --strict-mcp-config --mcp-config {}",
+                shell_quote(&config.to_string())
             ),
         ]
     }
+}
+
+/// The line that sets the token. Claude Code needs it one time. For the other
+/// clients, the line also adds the variable to the file that zsh or bash
+/// reads at each start.
+fn token_line(client: Client) -> String {
+    let name = client.token_env();
+    let export = format!("export {name}={}", shell_quote(TOKEN_PLACE));
+    if matches!(client, Client::Claude | Client::All) {
+        return export;
+    }
+    format!(
+        "{export} && printf \"\\nexport {name}='%s'\\n\" \"${name}\" >> \"${{ZSH_VERSION:+${{ZDOTDIR:-$HOME}}/.zshrc}}${{BASH_VERSION:+$HOME/.bashrc}}\""
+    )
 }
 
 /// JSON with an indent of four spaces, as the server prints it.
@@ -236,11 +293,12 @@ fn shell_word(text: &str) -> String {
     let plain = text
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'));
-    if plain {
-        text.to_owned()
-    } else {
-        format!("'{}'", text.replace('\'', "'\\''"))
-    }
+    if plain { text.to_owned() } else { shell_quote(text) }
+}
+
+/// The text in single quotes for a POSIX shell.
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 #[cfg(test)]
@@ -251,11 +309,11 @@ mod tests {
     fn the_container_of_the_env_goes_into_the_hint_and_the_admin_line() {
         let instance = Instance::new("https://errors.example.test", Some(" mothtrap-dogfood "));
         let lines = instance.lines(Client::Claude);
-        assert!(lines[0].contains("run docker exec mothtrap-dogfood mothtrap token:create"));
+        assert!(lines[0].contains("run docker exec mothtrap-dogfood mothtrap mcp:connect --client=claude --token=new"));
         assert_eq!(
             lines.last().map(String::as_str),
             Some(
-                "claude mcp add mothtrap-admin -- ssh <host> docker exec -i mothtrap-dogfood mothtrap mcp:start mothtrap-admin"
+                r#"claude --strict-mcp-config --mcp-config '{"mcpServers":{"mothtrap-admin":{"command":"ssh","args":["<host>","docker exec -i mothtrap-dogfood mothtrap mcp:start mothtrap-admin"]}}}'"#
             )
         );
     }
@@ -285,7 +343,7 @@ mod tests {
         );
         assert_eq!(
             instance.claude_command_literal(),
-            "claude mcp add --transport http mothtrap https://errors.example.test/mcp --header 'Authorization: Bearer ${MOTHTRAP_TOKEN}'"
+            "claude mcp add --scope user --transport http mothtrap https://errors.example.test/mcp --header 'Authorization: Bearer ${MOTHTRAP_TOKEN}'"
         );
     }
 }
