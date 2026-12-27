@@ -625,7 +625,14 @@ async fn upload_refuses_a_missing_path_an_empty_folder_and_a_bad_name() {
 
     assert_eq!(missing.code, Some(40), "{missing:?}");
     assert_eq!(none.code, Some(40), "{none:?}");
-    assert_eq!(none.json()["errors"][0]["code"], "no_source_maps");
+    let error = &none.json()["errors"][0];
+    assert_eq!(error["code"], "no_source_maps");
+    // The plugin removes the maps, so its user must not look for them.
+    let fix = error["fix"].as_str().unwrap_or_default();
+    assert!(
+        fix.starts_with("For Vite, use the plugin @mothtrap/vite") && fix.contains("this command is not necessary"),
+        "{fix}"
+    );
     assert_eq!(name.code, Some(20), "{name:?}");
     assert_eq!(release.code, Some(20), "{release:?}");
     assert_eq!(request_count(&server).await, 0);
@@ -905,6 +912,49 @@ async fn upload_skips_the_maps_that_no_error_can_use_and_counts_them() {
         assert!(!dir.path().join(name).exists(), "{name}");
     }
     assert!(dir.path().join("node_modules/lib/index.js.map").exists());
+}
+
+#[tokio::test]
+async fn a_relative_script_tag_does_not_hide_the_path_under_public() {
+    let dir = project();
+    write_pair(dir.path(), "public/spa/assets/index-3f.js");
+    write(
+        dir.path(),
+        "public/spa/index.html",
+        r#"<script type="module" src="./assets/index-3f.js"></script>"#,
+    );
+
+    let (data, _) = dry_run(dir.path(), &["public/spa"]).await;
+
+    assert_eq!(strings(&data["files"], "name"), ["~/spa/assets/index-3f.js.map"]);
+}
+
+#[tokio::test]
+async fn the_client_folder_of_sveltekit_and_astro_is_the_root_of_the_site() {
+    for (build, script, server) in [
+        ("build", "client/_app/immutable/entry/app.3f.js", "server/chunks/api.js"),
+        ("dist", "client/_astro/page.3f.js", "server/chunks/api.mjs"),
+    ] {
+        let dir = project();
+        write_pair(dir.path(), &format!("{build}/{script}"));
+        write_pair(dir.path(), &format!("{build}/{server}"));
+        let browser = format!("~/{}.map", script.trim_start_matches("client/"));
+
+        let (data, stderr) = dry_run(dir.path(), &[]).await;
+        let names = strings(&data["files"], "name");
+        assert!(names.contains(&browser), "{names:?}");
+        if cfg!(unix) {
+            let folder = fs::canonicalize(dir.path()).expect("a folder");
+            let node = format!("~{}/{build}/{server}.map", folder.display());
+            assert!(names.contains(&node), "{names:?}");
+            assert!(stderr.contains(&format!("'~/app/{build}/server/'")), "{stderr}");
+        }
+
+        let folder = Path::new(build).join(script);
+        let folder = folder.parent().expect("a folder").display().to_string();
+        let (data, _) = dry_run(dir.path(), &[&folder]).await;
+        assert_eq!(strings(&data["files"], "name"), [browser]);
+    }
 }
 
 #[tokio::test]

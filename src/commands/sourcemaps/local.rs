@@ -214,6 +214,8 @@ struct Walked {
     skipped: Vec<Skipped>,
     /// The Next.js builds that the walk read from their root folder.
     next: Vec<PathBuf>,
+    /// The other builds with a server part that the walk read.
+    node: Vec<PathBuf>,
 }
 
 /// The result of the check of one map.
@@ -284,6 +286,7 @@ pub fn scan(inputs: &[PathBuf], url_prefix: Option<&str>, limits: Limits) -> Res
         scripts,
         mut skipped,
         next,
+        node,
         ..
     } = walked;
     let next_with_no_browser_map: Vec<&PathBuf> = next
@@ -376,6 +379,7 @@ pub fn scan(inputs: &[PathBuf], url_prefix: Option<&str>, limits: Limits) -> Res
     }
     let notes = next
         .iter()
+        .chain(&node)
         .filter_map(|build| server_note(build, &files, url_prefix))
         .collect();
     files.sort_by(|a, b| (&a.url_prefix, &a.upload_name).cmp(&(&b.url_prefix, &b.upload_name)));
@@ -406,22 +410,24 @@ fn no_maps(skipped: &[Skipped], next: bool) -> Error {
     let fix = if next {
         NEXT_FIX
     } else {
-        "Make the build write the source maps (build.sourcemap: 'hidden' in Vite, devtool: 'hidden-source-map' in webpack). Then give the folder of the build."
+        "For Vite, use the plugin @mothtrap/vite (server v0.12.0 or later). It sends the maps in the build and removes them, so this command is not necessary. For webpack or an older server, make the build write the source maps (devtool: 'hidden-source-map' in webpack, build.sourcemap: 'hidden' in Vite). Then give the folder of the build."
     };
     Error::file("no_source_maps", message, fix)
 }
 
-/// The note about the server part of a Next.js build. Its names hold the
-/// folder of the build, so they match only an app that runs in that folder.
+/// The note about the server part of a build. Its names hold the folder of
+/// the build, so they match only an app that runs in that folder.
 fn server_note(build: &Path, files: &[MapFile], url_prefix: Option<&str>) -> Option<String> {
     if url_prefix.is_some() {
         return None;
     }
-    let server = place::next_build(build)?.server?;
+    let server = place::build(build)?.child("server")?.prefix().to_owned();
+    let folder = real(build);
+    let name = folder.file_name()?.display();
     files.iter().any(|file| file.url_prefix.starts_with(&server)).then(|| {
         format!(
-            "The maps of the server part match an app that runs from {}. If the app runs from another folder, for example /app in a container, also upload {} with --url-prefix '~/app/.next/server/'.",
-            real(build).display(),
+            "The maps of the server part match an app that runs from {}. If the app runs from another folder, for example /app in a container, also upload {} with --url-prefix '~/app/{name}/server/'.",
+            folder.display(),
             build.join("server").display()
         )
     })
@@ -476,6 +482,8 @@ fn walk(dir: &Path, place: &Place, walked: &mut Walked) -> Result<(), Error> {
     let is_next = place::next_build(dir).is_some();
     if is_next {
         walked.next.push(dir.to_path_buf());
+    } else if matches!(place, Place::Node { .. }) {
+        walked.node.push(dir.to_path_buf());
     }
     for entry in entries(dir)? {
         let path = entry.path();
@@ -492,9 +500,9 @@ fn walk(dir: &Path, place: &Place, walked: &mut Walked) -> Result<(), Error> {
             if is_next && !NEXT_PARTS.contains(&name) {
                 continue;
             }
-            // A Next.js build in the folder of a project has its own names.
-            let child = match place::next_build(&path) {
-                Some(build) if !walked.given => Some(Place::Next(build)),
+            // A build in the folder of a project has its own names.
+            let child = match place::build(&path) {
+                Some(build) if !walked.given => Some(build),
                 _ => place.child(name),
             };
             match child {

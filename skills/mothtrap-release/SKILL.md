@@ -31,8 +31,8 @@ The `mothtrap` skill has the login, the settings, the envelope and the exit code
 
 3. Build with source maps. A hidden map has no `sourceMappingURL` comment in the JS file.
 
-   - Next.js: set `productionBrowserSourceMaps: true` in `next.config.js`. The default build writes the server maps.
-   - Vite: set `build.sourcemap` to `'hidden'` in `vite.config.ts`.
+   - Next.js: set `productionBrowserSourceMaps: true` in `next.config.js`. The default build writes the server maps. With `next build --webpack`, also set `experimental.serverSourceMaps: true`.
+   - Vite: use the plugin `@mothtrap/vite`, which sends the maps in the build and removes them, and skip steps 4 and 5. For a server older than v0.12.0, set `build.sourcemap` to `'hidden'` in `vite.config.ts`.
    - webpack: set `devtool` to `'hidden-source-map'` in `webpack.config.js`.
 
    [references/bundlers.md](references/bundlers.md) has the config files, the other bundlers and the `--url-prefix` rules.
@@ -165,4 +165,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap deploys new` | Record a deploy of a release to an environment. A retry with the same --id records no second deploy. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/deploys.md](references/deploys.md).
-<!-- mothtrap-cli-version: 0.2.1 sha256: fb473d4878d334bc14511f2397d3a5ffe90256b3a136b8c518ff1e2a5e10759d -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 60f659a2c0dd6d3622736a7478f7d53f336c78e94617d28784e2bdb6438065c8 -->

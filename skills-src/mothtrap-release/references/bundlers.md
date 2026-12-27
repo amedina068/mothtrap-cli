@@ -7,7 +7,8 @@ The facts of mothtrap-cli {{version}} for step 3 to step 5 of the release workfl
 The server matches a map to a JS file by its name. The CLI finds the name in the build:
 
 - Next.js: `~/_next/static/` for the browser part, with `basePath` and `assetPrefix`. For the server part, `~/` and the full path of the file.
-- A folder with an `index.html`: the folder of the scripts in the script tags.
+- SvelteKit and Astro with a server part: `~/` for `client/`. For the server part, `~/` and the full path of the file.
+- A folder with an `index.html`: the folder of the scripts in the script tags. A relative URL in a tag does not count.
 - A folder in `public/`: the path under `public/`.
 - Another folder: `~/`, then the path of the map under the folder.
 
@@ -28,7 +29,7 @@ module.exports = {
 }
 ```
 
-Next.js writes the server maps with its default build. Upload both parts with one command, in the folder of the app:
+Next.js 16 writes the server maps with its default build. With `next build --webpack`, also set `experimental.serverSourceMaps: true`. Upload both parts with one command, in the folder of the app:
 
 ```sh
 mothtrap sourcemaps upload --release "$GITHUB_SHA" --delete-after
@@ -47,6 +48,8 @@ mothtrap sourcemaps upload .next/server --release "$GITHUB_SHA" --url-prefix '~/
 ```
 
 ## Vite
+
+Use the plugin `@mothtrap/vite`, which needs no release and no upload command. For a server older than v0.12.0, use this config and `sourcemaps upload`:
 
 ```ts
 // vite.config.ts

@@ -263,7 +263,9 @@ These commands do not ask questions. If stdin is a terminal and prompts are off,
 
 ### Source maps
 
-`sourcemaps upload` sends the source maps of a JavaScript build to a release. Run it after the build and before the deploy. The token needs the `releases:write` ability.
+For Vite, use the plugin [`@mothtrap/vite`](https://www.npmjs.com/package/@mothtrap/vite) in place of this command: it needs no release and no second command, and the server must be v0.12.0 or later.
+
+For Next.js, webpack and older servers, `sourcemaps upload` sends the source maps of a JavaScript build to a release. Run it after the build and before the deploy. The token needs the `releases:write` ability.
 
 ```sh
 npm run build
@@ -286,7 +288,8 @@ The server matches a map to the URL or the path of the JS file in the stack fram
 |---|---|
 | Next.js, browser part | `~/_next/static/…`, with `basePath` and `assetPrefix` from the config of the build |
 | Next.js, server part | `~/` and the full path of the file on this computer, for example `~/srv/shop/.next/server/chunks/12.js.map` |
-| A folder with an `index.html` | `~/` and the folder of the scripts in the script tags of that page |
+| A SvelteKit or Astro build with a server part | `~/` for `client/`, and `~/` and the full path of the file for the server part |
+| A folder with an `index.html` | `~/` and the folder of the scripts in the script tags of that page. A relative URL in a tag does not count. |
 | A folder in `public/` | `~/` and the path of the folder under `public/`, for example `~/build/` |
 | Another folder | `~/` and the path of the file under the folder |
 
@@ -294,17 +297,19 @@ The server matches a map to the URL or the path of the JS file in the stack fram
 
 | Bundler | Setting |
 |---|---|
-| Next.js | `productionBrowserSourceMaps: true` in `next.config.js` for the browser part. The default build of Next.js 16 writes the server maps. |
-| Vite | `build.sourcemap: 'hidden'` |
+| Next.js | `productionBrowserSourceMaps: true` in `next.config.js` for the browser part. The default build of Next.js 16 writes the server maps. With `next build --webpack`, also set `experimental.serverSourceMaps: true`. |
+| Vite | No setting with the plugin `@mothtrap/vite`. For a server older than v0.12.0, `build.sourcemap: 'hidden'`. |
 | webpack | `devtool: 'hidden-source-map'` |
 
-#### If the Next.js server runs in another folder
+#### If the server part runs in another folder
 
 Node.js sends the full path of each server file. If you build in one folder and run the app in another, for example in a container, the paths are different. Then upload the server part with the path of the running app. Run this command before a command with `--delete-after`:
 
 ```sh
 mothtrap sourcemaps upload .next/server --url-prefix '~/app/.next/server/'
 ```
+
+For SvelteKit, the folder is `build/server`. For Astro, it is `dist/server`.
 
 #### What the upload does
 

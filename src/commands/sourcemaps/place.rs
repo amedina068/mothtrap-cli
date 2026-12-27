@@ -8,10 +8,14 @@
 //! 1. A Next.js build. `static/` has the URL path `/_next/static/`, after
 //!    the `assetPrefix` or the `basePath`. Node runs the files of `server/`
 //!    from the folder of the build.
-//! 2. An `index.html` with a script tag of a script in the folder.
-//! 3. A folder under `public/` of a project. Its URL path starts after
+//! 2. A `SvelteKit` or Astro build for Node. `client/` is the root of the site.
+//!    Node runs the other files from the folder of the build.
+//! 3. An `index.html` with a script tag of a script in the folder. A relative
+//!    URL in the tag does not count, because it does not tell the URL path of
+//!    the page.
+//! 4. A folder under `public/` of a project. Its URL path starts after
 //!    `public/`.
-//! 4. Else the folder is the root of the site: `~/`.
+//! 5. Else the folder is the root of the site: `~/`.
 
 use std::ffi::OsStr;
 use std::fmt::Write as _;
@@ -40,6 +44,10 @@ pub enum Place {
     Named { prefix: String, encode: bool },
     /// The output folder of `next build`.
     Next(NextBuild),
+    /// A build with a browser part in `client/` and a Node part. `server` is
+    /// the prefix of the folder, for example `~/srv/shop/build/`. It is
+    /// `None` on Windows, because the server cannot match a Windows path.
+    Node { server: Option<String> },
 }
 
 /// The names of the two parts of a Next.js build.
@@ -66,14 +74,15 @@ impl Place {
         let Ok(dir) = fs::canonicalize(dir) else {
             return Self::given(ROOT);
         };
-        next_place(&dir)
+        place_in_build(&dir)
             .or_else(|| html_prefix(&dir).map(|prefix| Self::given(&prefix)))
             .or_else(|| public_prefix(&dir).map(|prefix| Self::given(&prefix)))
             .unwrap_or_else(|| Self::given(ROOT))
     }
 
     /// The place of the folder `name` in this folder. `None` for a folder of
-    /// a Next.js build with no script that a user runs, for example `cache/`.
+    /// a Next.js build with no script that a user runs, for example `cache/`,
+    /// and for the server part on Windows.
     pub fn child(&self, name: &str) -> Option<Self> {
         match self {
             Self::Named { prefix, encode } => Some(Self::Named {
@@ -88,14 +97,19 @@ impl Place {
                 "server" => build.server.clone().map(|prefix| Self::Named { prefix, encode: false }),
                 _ => None,
             },
+            Self::Node { .. } if name == "client" => Some(Self::given(ROOT)),
+            Self::Node { server } => server.as_ref().map(|prefix| Self::Named {
+                prefix: format!("{prefix}{name}/"),
+                encode: false,
+            }),
         }
     }
 
     /// The `url_prefix` of a file in this folder.
     pub fn prefix(&self) -> &str {
         match self {
-            Self::Named { prefix, .. } => prefix,
-            Self::Next(_) => ROOT,
+            Self::Named { prefix, .. } | Self::Node { server: Some(prefix) } => prefix,
+            Self::Next(_) | Self::Node { server: None } => ROOT,
         }
     }
 
@@ -118,25 +132,42 @@ pub fn next_build(dir: &Path) -> Option<NextBuild> {
         .find(|text| !text.is_empty())
         .unwrap_or_default();
     let browser = with_slash(&format!("{ROOT}{}", url_path(base).trim_matches('/')));
-    let folder = fs::canonicalize(dir).ok()?;
-    let server = folder
-        .to_str()
-        .and_then(|path| path.strip_prefix('/'))
-        .map(|path| format!("{ROOT}{path}/server/"));
     Some(NextBuild {
         browser: format!("{browser}_next/static/"),
-        server,
+        server: node_prefix(dir).map(|prefix| format!("{prefix}server/")),
     })
 }
 
-/// The place of `dir` when it is a Next.js build or a folder in one.
-fn next_place(dir: &Path) -> Option<Place> {
-    let (root, build) = dir
+/// The prefix of the scripts that Node runs from `dir`: `~/` and the full path.
+fn node_prefix(dir: &Path) -> Option<String> {
+    let folder = fs::canonicalize(dir).ok()?;
+    let path = folder.to_str()?.strip_prefix('/')?;
+    Some(format!("{ROOT}{path}/"))
+}
+
+/// The place of `dir` when it is the output folder of a framework.
+/// `SvelteKit` writes `client/_app/` and Astro writes `client/_astro/`.
+pub fn build(dir: &Path) -> Option<Place> {
+    next_build(dir).map(Place::Next).or_else(|| {
+        let is_node = dir.join("server").is_dir()
+            && ["_app", "_astro"]
+                .iter()
+                .any(|name| dir.join("client").join(name).is_dir());
+        is_node.then(|| Place::Node {
+            server: node_prefix(dir),
+        })
+    })
+}
+
+/// The place of `dir` when it is the output folder of a framework or a folder
+/// in one.
+fn place_in_build(dir: &Path) -> Option<Place> {
+    let (root, place) = dir
         .ancestors()
-        .find_map(|folder| next_build(folder).map(|build| (folder, build)))?;
+        .find_map(|folder| build(folder).map(|place| (folder, place)))?;
     folders(root, dir)?
         .iter()
-        .try_fold(Place::Next(build), |place, name| place.child(name))
+        .try_fold(place, |place, name| place.child(name))
 }
 
 /// The prefix of `dir` from the script tags of an `index.html` in `dir` or
@@ -210,10 +241,9 @@ fn script_urls(html: &str) -> Vec<&str> {
 
 /// The path of the site root in the URL of a script: the URL path before the
 /// longest end of the URL that is a file of the build. `/shop/assets/a.js`
-/// with the file `assets/a.js` gives `shop/`.
+/// with the file `assets/a.js` gives `shop/`. A relative URL gives nothing.
 fn public_path(url: &str, is_file: impl Fn(&str) -> bool) -> Option<String> {
-    let path = url_path(url);
-    let path = path.trim_start_matches("./").trim_start_matches('/');
+    let path = url_path(url).strip_prefix('/')?;
     if path.split('/').any(|name| name == "..") {
         return None;
     }
@@ -289,8 +319,8 @@ mod tests {
 
         for (url, base) in [
             ("/assets/a.js", Some("")),
-            ("./assets/a.js", Some("")),
-            ("assets/a.js", Some("")),
+            ("./assets/a.js", None),
+            ("assets/a.js", None),
             ("/shop/v2/assets/a.js", Some("shop/v2/")),
             ("https://cdn.example.com/shop/assets/a.js", Some("shop/")),
             ("//cdn.example.com/assets/a.js", Some("")),

@@ -7,7 +7,8 @@ The facts of mothtrap-cli 0.2.1 for step 3 to step 5 of the release workflow: th
 The server matches a map to a JS file by its name. The CLI finds the name in the build:
 
 - Next.js: `~/_next/static/` for the browser part, with `basePath` and `assetPrefix`. For the server part, `~/` and the full path of the file.
-- A folder with an `index.html`: the folder of the scripts in the script tags.
+- SvelteKit and Astro with a server part: `~/` for `client/`. For the server part, `~/` and the full path of the file.
+- A folder with an `index.html`: the folder of the scripts in the script tags. A relative URL in a tag does not count.
 - A folder in `public/`: the path under `public/`.
 - Another folder: `~/`, then the path of the map under the folder.
 
@@ -28,7 +29,7 @@ module.exports = {
 }
 ```
 
-Next.js writes the server maps with its default build. Upload both parts with one command, in the folder of the app:
+Next.js 16 writes the server maps with its default build. With `next build --webpack`, also set `experimental.serverSourceMaps: true`. Upload both parts with one command, in the folder of the app:
 
 ```sh
 mothtrap sourcemaps upload --release "$GITHUB_SHA" --delete-after
@@ -47,6 +48,8 @@ mothtrap sourcemaps upload .next/server --release "$GITHUB_SHA" --url-prefix '~/
 ```
 
 ## Vite
+
+Use the plugin `@mothtrap/vite`, which needs no release and no upload command. For a server older than v0.12.0, use this config and `sourcemaps upload`:
 
 ```ts
 // vite.config.ts
@@ -137,4 +140,4 @@ The CLI checks each map with the parser of the server before the upload. If one 
 - If a map has a `debugId`, it must be a UUID.
 - A map larger than 48 MiB stops the command with exit 20.
 - A `413` exits 20 with the code `request_too_large`. A web server or a proxy in front of Mothtrap has a body limit under 50 MiB. Ask the user to set the limit to 50 MiB, for example `client_max_body_size 50m;` in nginx.
-<!-- mothtrap-cli-version: 0.2.1 sha256: 124a69818f2095b05bfa3310c88eee6b571a3f5b902281805aae95f8724ea777 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 6b6c77eaff8b85030faa1d422eb246d514d391f9cc0ee68c6ba9f2a4193cc9f0 -->

@@ -30,8 +30,10 @@ This file lists the changes that a user of `mothtrap` can see. The newest versio
   - A map with a name different from its JS file goes to the correct JS file. Turbopack writes such maps.
 - The upload skips the maps that no error can use, and says how many. These are the maps in `node_modules`, the maps of CSS and type files, and the empty maps. The maps of the bundler runtime and the Next.js maps with no JS file are also in this group.
 - If a build has an `index.html`, the CLI reads the URL path of the scripts from it. Thus Vite `base` and webpack `publicPath` need no `--url-prefix`.
+- For a SvelteKit or Astro build with a server part, `client/` is the root of the site. The maps of the server part get the full path of their files.
 - For a folder in `public/`, for example `public/build` of a Laravel app, the CLI finds the prefix `~/build/`.
 - `data` of the upload has two new fields, `release_source` and `skipped`.
+- For Vite, the README and the skill name the plugin `@mothtrap/vite` first. If the CLI finds no map, the error tells you that a build with the plugin needs no upload.
 
 ### Errors and output
 
