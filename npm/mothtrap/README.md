@@ -46,6 +46,7 @@ The [README of the repo](https://github.com/amedina068/mothtrap-cli#readme) desc
 - [CHANGELOG](https://github.com/amedina068/mothtrap-cli/blob/main/CHANGELOG.md)
 - [Website](https://mothtrap.amedina.me)
 - [Server](https://github.com/amedina068/mothtrap)
+- [Protocol](https://github.com/amedina068/mothtrap-protocol)
 - SDKs: [JavaScript](https://github.com/amedina068/mothtrap-js), [PHP](https://github.com/amedina068/mothtrap-php), [Laravel](https://github.com/amedina068/mothtrap-laravel), [Python](https://github.com/amedina068/mothtrap-python)
 
 ## License
