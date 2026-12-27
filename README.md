@@ -9,6 +9,7 @@
 | [`@mothtrap/cli`](https://www.npmjs.com/package/@mothtrap/cli) | This CLI on npm |
 | [Releases](https://github.com/amedina068/mothtrap-cli/releases) | The binaries and the installers |
 | [CHANGELOG.md](CHANGELOG.md) | The changes of each version |
+| [amedina068/mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) | The protocol of the SDKs and the server |
 | SDKs | [JavaScript](https://github.com/amedina068/mothtrap-js), [PHP](https://github.com/amedina068/mothtrap-php), [Laravel](https://github.com/amedina068/mothtrap-laravel), [Python](https://github.com/amedina068/mothtrap-python) |
 
 The CLI needs Mothtrap server v0.7.0 or later. Some features need v0.8.0. The section [Server version](#server-version) lists them.
@@ -533,7 +534,7 @@ Each CLI version needs a Mothtrap server of a minimum version.
 | CLI version | Server version |
 |---|---|
 | 0.1.x | v0.7.0 or later |
-| 0.2.x | v0.7.0 or later. The features in the next table need v0.8.0. |
+| 0.2.x and 0.3.x | v0.7.0 or later. The features in the next table need v0.8.0. |
 
 If the server is older, a command that needs a new route stops with exit code 33. The error gives the minimum server version. `mothtrap doctor` shows the version of the server.
 
@@ -548,7 +549,7 @@ Some features of the CLI use a later server version when the server has it:
 
 A pre-release of a server version has the features of that version. For example, `0.8.0-beta.1` counts as v0.8.0.
 
-CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.8.0`. It has the device login, the short ids and slugs in paths, and the assign by email that CLI 0.2 uses.
+CI tests against the server tag in [`.server-ref`](.server-ref). Today this tag is `v0.8.0`. It has the device login, the short ids and slugs in paths, and the assign by email that the CLI uses.
 
 The e2e tests pull the image of that tag by the digest in [`.server-digest`](.server-digest). Thus a new push to the same tag does not change the tests.
 
