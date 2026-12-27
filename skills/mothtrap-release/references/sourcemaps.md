@@ -1,6 +1,6 @@
 # Commands: `mothtrap sourcemaps`
 
-The facts of mothtrap-cli 0.2.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.3.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap sourcemaps upload
 
@@ -66,4 +66,4 @@ Examples:
 mothtrap sourcemaps list --release shop@2.4.1
 mothtrap sourcemaps list --release "$(git rev-parse HEAD)" --project 3 --all --fields name,size,debug_id
 ```
-<!-- mothtrap-cli-version: 0.2.1 sha256: 4921ee4e86027437d4b5cf9ca9545b8ed25113a546d5a977197dc97133157ae8 -->
+<!-- mothtrap-cli-version: 0.3.0 sha256: 1d58d63068f5dafe1e0218965d2c094ad0029921ff92016c658bb387a5108c85 -->

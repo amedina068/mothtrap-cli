@@ -1,6 +1,6 @@
 # Commands: `mothtrap issues`
 
-The facts of mothtrap-cli 0.2.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.3.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap issues list
 
@@ -250,4 +250,4 @@ Examples:
 mothtrap issues comments MOTH-123
 mothtrap issues comments 41 --fields id,body,created_at
 ```
-<!-- mothtrap-cli-version: 0.2.1 sha256: 33373fb60c83e2df34b9af958086e7d7eca0cc51e1fcf2af9b450e8ac5f5816c -->
+<!-- mothtrap-cli-version: 0.3.0 sha256: 857b622781294c6f8075715b10762f2e6891b651935eff4406474dbd3e368adc -->
