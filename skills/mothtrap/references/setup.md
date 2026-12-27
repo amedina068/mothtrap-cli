@@ -1,13 +1,13 @@
 # Setup details
 
-The facts of mothtrap-cli 0.2.1 for the login, the settings, `doctor`, the agent skills and the MCP clients. The `SKILL.md` of the `mothtrap` skill has the setup steps.
+The facts of mothtrap-cli 0.3.0 for the login, the settings, `doctor`, the agent skills and the MCP clients. The `SKILL.md` of the `mothtrap` skill has the setup steps.
 
 ## Install the CLI
 
 Each release has a shell installer, a PowerShell installer and a Homebrew formula. The installers put the binary in `~/.cargo/bin`.
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.2.1/mothtrap-cli-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/amedina068/mothtrap-cli/releases/download/v0.3.0/mothtrap-cli-installer.sh | sh
 mothtrap --version
 ```
 
@@ -145,4 +145,4 @@ mothtrap mcp connect --client all --write
 | `--fields FIELDS` | Keep only these fields of each record, for example --fields id,title. |
 | `--quiet` | Write no messages and no warnings to stderr. Errors still show. |
 | `--verbose` | Write each request and answer status to stderr. The token never shows. |
-<!-- mothtrap-cli-version: 0.2.1 sha256: f9ccd023a08b6224a61507d29c0ad31f383e2576ef6f2d78a91df3225fc19eea -->
+<!-- mothtrap-cli-version: 0.3.0 sha256: 2e36d793d772cec57e931a5d4b6103d645bd7acd4fc61a682ac35f1449416119 -->

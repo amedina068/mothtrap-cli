@@ -1,6 +1,6 @@
 # Commands: `mothtrap auth`, `mothtrap doctor`
 
-The facts of mothtrap-cli 0.2.1. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
+The facts of mothtrap-cli 0.3.0. The generator wrote this file from the command registry. `mothtrap commands <name> --json` gives the same facts as JSON.
 
 ## mothtrap auth login
 
@@ -91,4 +91,4 @@ mothtrap doctor
 mothtrap doctor --project shop
 MOTHTRAP_URL=https://errors.example.com mothtrap doctor --json
 ```
-<!-- mothtrap-cli-version: 0.2.1 sha256: 3332804f0fd105697b7c105050f705a9b877d941c7ccd1f32b3748f8834a655b -->
+<!-- mothtrap-cli-version: 0.3.0 sha256: 4385bcdbc65569a03d2a298e0e4e3bddab96fbdc3849b585ce101373a1be2369 -->

@@ -3,12 +3,12 @@ name: mothtrap
 description: Mothtrap error tracker CLI (`mothtrap`). Reads and changes the issues, events, stack traces, releases, source maps and deploys of a self-hosted Mothtrap instance. Use when the user names Mothtrap, an error tracker, production errors or exceptions, a Mothtrap SDK, or the setup of a Mothtrap API token, agent skills or MCP client. Read it before any mothtrap command.
 metadata:
   author: mothtrap
-  mothtrap-cli-version: 0.2.1
+  mothtrap-cli-version: 0.3.0
 ---
 
 # Mothtrap CLI
 
-`mothtrap` is the client CLI of Mothtrap, the self-hosted error tracker. It calls the REST API of one Mothtrap instance with an API token. This skill is for mothtrap-cli 0.2.1.
+`mothtrap` is the client CLI of Mothtrap, the self-hosted error tracker. It calls the REST API of one Mothtrap instance with an API token. This skill is for mothtrap-cli 0.3.0.
 
 - To fix or resolve an issue, read the `mothtrap-triage` skill.
 - To upload source maps or record a deploy from CI, read the `mothtrap-release` skill.
@@ -188,4 +188,4 @@ The usage, the flags, the examples, the exit codes and the JSON `data` of each c
 | `mothtrap completion` | Print the shell completion script for bash, zsh, fish or PowerShell. |
 
 The usage, the flags, the examples, the exit codes and the JSON `data` of each command are in [references/tools.md](references/tools.md).
-<!-- mothtrap-cli-version: 0.2.1 sha256: 5bcab45e51851d910f6fd7ec215e3c94c8ca4b86d5ff67babe30750a513451a7 -->
+<!-- mothtrap-cli-version: 0.3.0 sha256: 1cdd2ac50a72455122c2261985a3a37db67941e6cac7a4039762cb37ced75480 -->

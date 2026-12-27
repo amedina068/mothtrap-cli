@@ -2,7 +2,7 @@
 
 This file lists the changes that a user of `mothtrap` can see. The newest version is first.
 
-## Unreleased
+## 0.3.0 - 2026-12-26
 
 ### Security
 
@@ -41,7 +41,7 @@ This file lists the changes that a user of `mothtrap` can see. The newest versio
 - `deploys new` refuses an empty `--env`.
 - If the server is down, the error gives one short cause, and `next` is `mothtrap doctor`.
 - If the server rejects the token, the error names the page of the API tokens, and `next` is `mothtrap auth status`.
-- If the URL is not a Mothtrap instance, the list commands tell you to make sure that `--url` is correct.
+- If the URL is not a Mothtrap instance, the list commands tell you to make sure that `--url` is correct. The exit code is 1. Before, it was 2.
 - If no record has a name of `--fields`, the CLI writes a warning with the correct names.
 - `--help` shows the global flags in their own part, after the flags of the command.
 
