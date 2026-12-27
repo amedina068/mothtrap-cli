@@ -127,6 +127,13 @@ pub fn detect(
     }
 }
 
+/// The commit SHA of the CI env, else of git. `sourcemaps upload` uses it as
+/// the default release.
+pub fn commit(env: &dyn Fn(&str) -> Option<String>, git: &dyn Git) -> Option<Found> {
+    let mut warnings = Vec::new();
+    sha_from_env(env, &mut warnings).or_else(|| sha_from_git(git, &mut warnings))
+}
+
 fn non_empty(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     env(name)
         .map(|value| value.trim().to_owned())

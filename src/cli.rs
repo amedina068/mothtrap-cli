@@ -62,6 +62,9 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+/// The part of `--help` with the flags that each command has.
+const GLOBAL_HEADING: &str = "Global options";
+
 /// The flags of every command (section 3.1 of docs/PLAN.md).
 #[derive(Debug, Clone, Default, Args)]
 #[expect(clippy::struct_excessive_bools, reason = "Each bool is one clap flag.")]
@@ -71,35 +74,35 @@ pub struct Cli {
 )]
 pub struct GlobalArgs {
     /// The URL of the Mothtrap instance. Env: MOTHTRAP_URL.
-    #[arg(long, global = true, value_name = "URL")]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING, value_name = "URL")]
     pub url: Option<String>,
 
     /// The API token. Env: MOTHTRAP_TOKEN. Prefer the env, because other users can see a flag in the process list.
-    #[arg(long, global = true, value_name = "TOKEN")]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING, value_name = "TOKEN")]
     pub token: Option<Secret>,
 
     /// The id, the slug, or org-slug/project-slug of the project. Env: MOTHTRAP_PROJECT. Without it, the CLI reads "project" in .mothtrap.json.
-    #[arg(long, global = true, value_name = "ID|SLUG")]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING, value_name = "ID|SLUG")]
     pub project: Option<String>,
 
     /// Write one JSON envelope to stdout. This is the default when stdout is not a terminal.
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING)]
     pub json: bool,
 
     /// Never ask a question. The CLI also never asks when stdin is not a terminal or CI=true.
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING)]
     pub no_input: bool,
 
     /// Keep only these fields of each record, for example --fields id,title.
-    #[arg(long, global = true, value_name = "FIELDS", value_delimiter = ',')]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING, value_name = "FIELDS", value_delimiter = ',')]
     pub fields: Vec<String>,
 
     /// Write no messages and no warnings to stderr. Errors still show.
-    #[arg(long, global = true, conflicts_with = "verbose")]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING, conflicts_with = "verbose")]
     pub quiet: bool,
 
     /// Write each request and answer status to stderr. The token never shows.
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help_heading = GLOBAL_HEADING)]
     pub verbose: bool,
 }
 

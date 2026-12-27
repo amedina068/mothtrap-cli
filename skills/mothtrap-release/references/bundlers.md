@@ -4,7 +4,15 @@ The facts of mothtrap-cli 0.2.1 for step 3 to step 5 of the release workflow: th
 
 ## How the server matches a map
 
-The server matches a map to a JS file by its name. The name of a map is the `--url-prefix`, then the path of the map under the uploaded folder.
+The server matches a map to a JS file by its name. The CLI finds the name in the build:
+
+- Next.js: `~/_next/static/` for the browser part, with `basePath` and `assetPrefix`. For the server part, `~/` and the full path of the file.
+- SvelteKit and Astro with a server part: `~/` for `client/`. For the server part, `~/` and the full path of the file.
+- A folder with an `index.html`: the folder of the scripts in the script tags. A relative URL in a tag does not count.
+- A folder in `public/`: the path under `public/`.
+- Another folder: `~/`, then the path of the map under the folder.
+
+`--url-prefix` replaces these rules. Then the name of a map is the prefix and the path of the map under the uploaded folder.
 
 - `~/` at the start matches each host. Thus `~/assets/app.js.map` matches `https://shop.example.com/assets/app.js`.
 - The name without `.map` must be the URL path of the JS file in the browser.
@@ -12,7 +20,36 @@ The server matches a map to a JS file by its name. The name of a map is the `--u
 
 `--dry-run` prints the name of each map. Compare each name with the URL of its JS file in the browser before the first upload.
 
+## Next.js
+
+```js
+// next.config.js
+module.exports = {
+  productionBrowserSourceMaps: true,
+}
+```
+
+Next.js 16 writes the server maps with its default build. With `next build --webpack`, also set `experimental.serverSourceMaps: true`. Upload both parts with one command, in the folder of the app:
+
+```sh
+mothtrap sourcemaps upload --release "$GITHUB_SHA" --delete-after
+```
+
+Give the release name to the browser SDK at build time, and to the server SDK at run time:
+
+```sh
+NEXT_PUBLIC_MOTHTRAP_RELEASE="$GITHUB_SHA" npm run build
+```
+
+Node.js sends the full path of each server file. If the app runs in another folder, for example `/app` in a container, upload the server part with that path. Run this command before the command with `--delete-after`:
+
+```sh
+mothtrap sourcemaps upload .next/server --release "$GITHUB_SHA" --url-prefix '~/app/.next/server/'
+```
+
 ## Vite
+
+Use the plugin `@mothtrap/vite`, which needs no release and no upload command. For a server older than v0.12.0, use this config and `sourcemaps upload`:
 
 ```ts
 // vite.config.ts
@@ -31,10 +68,10 @@ Vite writes the files to `dist/assets/`, and the site serves them at `/assets/`.
 mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --dry-run
 ```
 
-The Laravel Vite plugin writes to `public/build/assets/`, and the site serves them at `/build/assets/`. Upload that folder with its URL path:
+The Laravel Vite plugin writes to `public/build/assets/`, and the site serves them at `/build/assets/`. The CLI finds this path:
 
 ```sh
-mothtrap sourcemaps upload public/build/assets --release "$GITHUB_SHA" --url-prefix '~/build/assets/' --dry-run
+mothtrap sourcemaps upload public/build --release "$GITHUB_SHA" --dry-run
 ```
 
 Give the release name to the SDK at build time:
@@ -53,7 +90,7 @@ app.use(createMothtrap({
 }))
 ```
 
-If the app is not at the site root, Vite `base` is the URL path of the app. Put it in `--url-prefix`, for example `--url-prefix '~/shop/'` for `base: '/shop/'`.
+If the app is not at the site root, Vite `base` is the URL path of the app. The CLI reads it from the script tags of `dist/index.html`. If the build has no `index.html`, add the path, for example `--url-prefix '~/shop/'` for `base: '/shop/'`.
 
 ## webpack
 
@@ -64,7 +101,7 @@ module.exports = {
 }
 ```
 
-Find `output.path` and `output.publicPath` in the config. Upload the folder of `output.path`. If `publicPath` is not `/`, put it in the prefix:
+Find `output.path` and `output.publicPath` in the config. Upload the folder of `output.path`. If the folder has an `index.html`, the CLI finds `publicPath`. If it has none, and `publicPath` is not `/`, put it in the prefix:
 
 ```sh
 mothtrap sourcemaps upload dist --release "$GITHUB_SHA" --url-prefix '~/static/' --dry-run
@@ -103,4 +140,4 @@ The CLI checks each map with the parser of the server before the upload. If one 
 - If a map has a `debugId`, it must be a UUID.
 - A map larger than 48 MiB stops the command with exit 20.
 - A `413` exits 20 with the code `request_too_large`. A web server or a proxy in front of Mothtrap has a body limit under 50 MiB. Ask the user to set the limit to 50 MiB, for example `client_max_body_size 50m;` in nginx.
-<!-- mothtrap-cli-version: 0.2.1 sha256: 2c290337527d8d5a70a8d401efc973d60391d5247d1e5bdcd98d3dc5c76ef894 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 6b6c77eaff8b85030faa1d422eb246d514d391f9cc0ee68c6ba9f2a4193cc9f0 -->

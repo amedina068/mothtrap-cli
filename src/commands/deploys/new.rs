@@ -13,6 +13,7 @@
 use std::fmt::Write as _;
 
 use clap::Args;
+use clap::builder::NonEmptyStringValueParser;
 use reqwest::Method;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Map, Value, json};
@@ -91,7 +92,7 @@ pub struct NewArgs {
     pub release: String,
 
     /// The environment of the deploy, for example production. 1 to 64 characters.
-    #[arg(long = "env", value_name = "ENV")]
+    #[arg(long = "env", value_name = "ENV", value_parser = NonEmptyStringValueParser::new())]
     pub environment: String,
 
     /// The commit SHA of the deploy: 7 to 40 hex characters. Default: the CI env (GITHUB_SHA, CI_COMMIT_SHA), then git rev-parse HEAD.
@@ -194,6 +195,24 @@ pub async fn run(args: &NewArgs, context: &Context) -> Result<Reply, Error> {
     let created = response.status == 201;
     let mut answer = response.json();
     let deploy = answer.get_mut("data").map(Value::take).unwrap_or(Value::Null);
+    if !deploy.is_object() {
+        return Ok(Reply::Partial {
+            data: data(
+                Value::Null,
+                Value::Null,
+                &client_id,
+                false,
+                sources,
+                request(&path, &body),
+            ),
+            text: String::new(),
+            errors: vec![Error::new(
+                Kind::Unexpected,
+                format!("The answer of POST {path} has no deploy in \"data\"."),
+                "Check that --url is a Mothtrap instance. Then report this problem to the administrator.",
+            )],
+        });
+    }
     let text = recorded_text(&deploy, created, &client_id, &args.release);
     let data = data(
         deploy,

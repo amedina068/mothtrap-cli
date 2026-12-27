@@ -2,7 +2,7 @@
 
 #![allow(dead_code, reason = "Each test binary uses a different part of the helpers.")]
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -57,6 +57,10 @@ const CLEARED: &[&str] = &[
     "CIRCLE_SHA1",
     "CIRCLE_PROJECT_USERNAME",
     "CIRCLE_PROJECT_REPONAME",
+    // The default release of `sourcemaps upload`.
+    "MOTHTRAP_RELEASE",
+    "VITE_MOTHTRAP_RELEASE",
+    "NEXT_PUBLIC_MOTHTRAP_RELEASE",
     "GIT_DIR",
     "GIT_WORK_TREE",
 ];
@@ -201,7 +205,11 @@ impl Cli {
         let mut child = command.spawn().expect("the binary starts");
         if let Some(text) = &self.stdin {
             let mut stdin = child.stdin.take().expect("a stdin pipe");
-            stdin.write_all(text.as_bytes()).expect("write stdin");
+            // A binary that stops with a usage error does not read stdin.
+            match stdin.write_all(text.as_bytes()) {
+                Err(error) if error.kind() == ErrorKind::BrokenPipe => {}
+                result => result.expect("write stdin"),
+            }
         }
         let output = child.wait_with_output().expect("the binary ends");
 

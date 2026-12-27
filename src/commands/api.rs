@@ -9,7 +9,7 @@ use reqwest::Method;
 use serde_json::Value;
 
 use super::Context;
-use crate::client::api_path;
+use crate::client::{NOT_A_LIST, api_path};
 use crate::error::{Error, Kind};
 use crate::registry::Meta;
 
@@ -81,7 +81,18 @@ pub async fn run(args: &ApiArgs, context: &Context) -> Result<Value, Error> {
 
     let client = context.client()?;
     if args.paginate {
-        client.pages(&path)?.collect().await
+        client
+            .pages(&path)?
+            .collect()
+            .await
+            .map_err(|error| match error.code() {
+                NOT_A_LIST => Error::usage(
+                    NOT_A_LIST,
+                    error.message(),
+                    "Use --paginate only with a list route, for example /projects.",
+                ),
+                _ => error,
+            })
     } else {
         Ok(client.send(method, &path, body.as_ref()).await?.json())
     }

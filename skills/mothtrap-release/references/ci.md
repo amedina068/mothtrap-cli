@@ -62,11 +62,11 @@ mothtrap deploys new --release "$(git rev-parse HEAD)" --env staging --commit "$
 | Each step | 22 | No project. | Set `MOTHTRAP_PROJECT` or add `--project`. |
 | `sourcemaps upload` | 20 | A bad map, a map larger than 48 MiB, or a `413` from a proxy. | Read `errors`. [bundlers.md](bundlers.md) has the fixes. |
 | `sourcemaps upload` | 21 | The project does not exist. | Check `MOTHTRAP_PROJECT`. |
-| `sourcemaps upload` | 40 | No `.map` file in the paths, or a file that the CLI cannot read. | Check the build folder and the bundler config. |
+| `sourcemaps upload` | 40 | No build folder, no `.map` file in the paths, or a file that the CLI cannot read. | Check the build folder and the bundler config. |
 | `deploys new` | 20 | The server refused a value. | Each item of `errors` names the flag. |
 | `deploys new` | 21 | The project does not exist. | Check `MOTHTRAP_PROJECT`. |
 | `deploys new` | 33 | The server is older than v0.7.0. | Tell the user the minimum server version. Remove the step until the server is upgraded. |
 | Each step | 30, 31, 32 | A server error, a network error, or a rate limit after 3 tries. | Retry one time. For `deploys new`, retry with `--id` and `data.client_id`. |
 
 A failed group of `sourcemaps upload` keeps its maps on the disk. After a `422` or a `413`, the next groups go on. After another error, they stop and get `status: not_sent`. To retry, run the same command again. The server replaces a map with the same name.
-<!-- mothtrap-cli-version: 0.2.1 sha256: a11ed1b05b7cc4070ab2dc6a6bb6f76f6a86b8b96359d45a0a2125db30e1c8f2 -->
+<!-- mothtrap-cli-version: 0.2.1 sha256: 5e519b2ba73271f76b721b47493b7467d34d64146252c9df072459b246134f99 -->

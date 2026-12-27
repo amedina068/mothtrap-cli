@@ -62,7 +62,7 @@ mothtrap deploys new --release "$(git rev-parse HEAD)" --env staging --commit "$
 | Each step | 22 | No project. | Set `MOTHTRAP_PROJECT` or add `--project`. |
 | `sourcemaps upload` | 20 | A bad map, a map larger than 48 MiB, or a `413` from a proxy. | Read `errors`. [bundlers.md](bundlers.md) has the fixes. |
 | `sourcemaps upload` | 21 | The project does not exist. | Check `MOTHTRAP_PROJECT`. |
-| `sourcemaps upload` | 40 | No `.map` file in the paths, or a file that the CLI cannot read. | Check the build folder and the bundler config. |
+| `sourcemaps upload` | 40 | No build folder, no `.map` file in the paths, or a file that the CLI cannot read. | Check the build folder and the bundler config. |
 | `deploys new` | 20 | The server refused a value. | Each item of `errors` names the flag. |
 | `deploys new` | 21 | The project does not exist. | Check `MOTHTRAP_PROJECT`. |
 | `deploys new` | 33 | The server is older than v0.7.0. | Tell the user the minimum server version. Remove the step until the server is upgraded. |

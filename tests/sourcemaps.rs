@@ -625,7 +625,14 @@ async fn upload_refuses_a_missing_path_an_empty_folder_and_a_bad_name() {
 
     assert_eq!(missing.code, Some(40), "{missing:?}");
     assert_eq!(none.code, Some(40), "{none:?}");
-    assert_eq!(none.json()["errors"][0]["code"], "no_source_maps");
+    let error = &none.json()["errors"][0];
+    assert_eq!(error["code"], "no_source_maps");
+    // The plugin removes the maps, so its user must not look for them.
+    let fix = error["fix"].as_str().unwrap_or_default();
+    assert!(
+        fix.starts_with("For Vite, use the plugin @mothtrap/vite") && fix.contains("this command is not necessary"),
+        "{fix}"
+    );
     assert_eq!(name.code, Some(20), "{name:?}");
     assert_eq!(release.code, Some(20), "{release:?}");
     assert_eq!(request_count(&server).await, 0);
@@ -672,6 +679,382 @@ async fn the_upload_request_has_a_content_length() {
         .await;
 
     assert_eq!(run.code, Some(0), "{run:?}");
+}
+
+// ---- sourcemaps upload: the names that the server matches ----
+
+/// A folder that `git` and the CLI read as the root of a project.
+fn project() -> TempDir {
+    let dir = TempDir::new().expect("a temp dir");
+    write(dir.path(), "package.json", "{}");
+    dir
+}
+
+/// Writes a JS file that names its map in a comment, as Turbopack does.
+fn write_linked(dir: &Path, js: &str, map_name: &str) {
+    let url = map_name.replace('[', "%5B").replace(']', "%5D");
+    write(dir, js, &format!("console.log(1);\n//# sourceMappingURL={url}\n"));
+    let folder = Path::new(js).parent().unwrap_or_else(|| Path::new(""));
+    write(
+        dir,
+        &folder.join(map_name).display().to_string(),
+        r#"{"version":3,"sources":["turbopack:///[project]/lib/a.js"],"names":[],"mappings":"AAAA"}"#,
+    );
+}
+
+/// The manifest that `next build` writes in its output folder.
+fn write_next(dir: &Path, asset_prefix: &str) {
+    write(dir, ".next/BUILD_ID", "abc");
+    write(
+        dir,
+        ".next/required-server-files.json",
+        &json!({"version": 1, "config": {"distDir": ".next", "basePath": "", "assetPrefix": asset_prefix}}).to_string(),
+    );
+}
+
+/// Runs a dry run in `cwd` and gives its `data` and stderr.
+async fn dry_run(cwd: &Path, args: &[&str]) -> (Value, String) {
+    let run = Cli::new()
+        .cwd(cwd)
+        .env("MOTHTRAP_RELEASE", "shop@2.4.1")
+        .args(["sourcemaps", "upload", "--dry-run", "--json"])
+        .args(args.iter().copied())
+        .run()
+        .await;
+    assert_eq!(run.code, Some(0), "{run:?}");
+    (run.json()["data"].clone(), run.stderr)
+}
+
+/// The absolute path of `dir` with no slash at the start, as a frame of Node
+/// gives it after `~/`.
+fn absolute(dir: &Path) -> String {
+    let path = fs::canonicalize(dir).expect("the real path").display().to_string();
+    path.trim_start_matches('/').to_owned()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn upload_with_no_options_names_the_maps_of_a_next_build_after_the_urls_and_the_paths() {
+    let dir = project();
+    write_next(dir.path(), "");
+    write_linked(dir.path(), ".next/static/chunks/3fhq.js", "3m8t.js.map");
+    write_linked(
+        dir.path(),
+        ".next/static/chunks/app/orders/[id]/page-1a.js",
+        "page-1a.js.map",
+    );
+    write_linked(
+        dir.path(),
+        ".next/server/chunks/[root-of-the-server]__1u7b.js",
+        "[root-of-the-server]__9z.js.map",
+    );
+    // The cache and the dev server are not part of the build.
+    write_pair(dir.path(), ".next/cache/old.js");
+    write_pair(dir.path(), ".next/dev/static/chunks/dev.js");
+    // Next.js writes a map for its polyfill file, but no script has it.
+    write(dir.path(), ".next/static/chunks/polyfill.js.map", &map("polyfill.js"));
+
+    let (data, stderr) = dry_run(dir.path(), &[]).await;
+
+    let root = absolute(dir.path());
+    assert_eq!(
+        strings(&data["files"], "source_file"),
+        [
+            "~/_next/static/chunks/3fhq.js".to_owned(),
+            "~/_next/static/chunks/app/orders/%5Bid%5D/page-1a.js".to_owned(),
+            format!("~/{root}/.next/server/chunks/[root-of-the-server]__1u7b.js"),
+        ]
+    );
+    assert_eq!(data["skipped"], json!({"maps": 1, "no_js_file": 1}));
+    assert_eq!(data["release"]["version"], "shop@2.4.1");
+    assert_eq!(data["release_source"], "MOTHTRAP_RELEASE");
+    assert!(!stderr.contains("found no JS file"), "{stderr}");
+    assert!(stderr.contains("--url-prefix"), "{stderr}");
+}
+
+#[tokio::test]
+async fn a_folder_inside_a_next_build_gets_the_same_names() {
+    let dir = project();
+    write_next(dir.path(), "https://cdn.example.com/shop");
+    write_linked(dir.path(), ".next/static/chunks/3fhq.js", "3m8t.js.map");
+
+    for folder in [".next", ".next/static", ".next/static/chunks"] {
+        let (data, _) = dry_run(dir.path(), &[folder]).await;
+        assert_eq!(
+            strings(&data["files"], "source_file"),
+            ["~/shop/_next/static/chunks/3fhq.js"],
+            "{folder}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_url_prefix_flag_replaces_the_names_of_a_next_build() {
+    let dir = project();
+    write_next(dir.path(), "");
+    write_linked(dir.path(), ".next/server/chunks/a.js", "b.js.map");
+
+    let (data, _) = dry_run(dir.path(), &[".next/server", "--url-prefix", "~/app/.next/server"]).await;
+
+    assert_eq!(
+        strings(&data["files"], "source_file"),
+        ["~/app/.next/server/chunks/a.js"]
+    );
+}
+
+#[tokio::test]
+async fn a_map_of_two_js_files_is_sent_for_each_file_and_deleted_after_both() {
+    let server = MockServer::start().await;
+    mount_store(&server).await;
+    let dir = TempDir::new().expect("a temp dir");
+    write_linked(dir.path(), "one/a.js", "../shared.js.map");
+    write_linked(dir.path(), "two/b.js", "../shared.js.map");
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(upload(dir.path(), &["--delete-after"]))
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    let data = &run.json()["data"];
+    assert_eq!(strings(&data["files"], "source_file"), ["~/one/a.js", "~/two/b.js"]);
+    assert_eq!(data["files"][0]["deleted"], true);
+    assert_eq!(data["files"][1]["deleted"], true);
+    assert!(!dir.path().join("shared.js.map").exists());
+}
+
+#[tokio::test]
+async fn the_script_tags_of_index_html_give_the_url_of_a_build() {
+    let dir = project();
+    write_pair(dir.path(), "dist/assets/index-1a.js");
+    write(
+        dir.path(),
+        "dist/index.html",
+        r#"<html><script type="module" crossorigin src="/shop/assets/index-1a.js"></script></html>"#,
+    );
+
+    for args in [&[][..], &["dist"], &["dist/assets"]] {
+        let (data, _) = dry_run(dir.path(), args).await;
+        assert_eq!(
+            strings(&data["files"], "source_file"),
+            ["~/shop/assets/index-1a.js"],
+            "{args:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_folder_under_public_gets_its_url_path() {
+    let dir = project();
+    write_pair(dir.path(), "public/build/assets/app-3f.js");
+
+    for args in [&[][..], &["public/build/assets"]] {
+        let (data, _) = dry_run(dir.path(), args).await;
+        assert_eq!(
+            strings(&data["files"], "source_file"),
+            ["~/build/assets/app-3f.js"],
+            "{args:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_plain_dist_folder_keeps_the_root_url() {
+    let dir = project();
+    write_pair(dir.path(), "dist/main.js");
+    write_pair(dir.path(), "dist/chunks/lazy.js");
+
+    let (data, _) = dry_run(dir.path(), &[]).await;
+
+    assert_eq!(
+        strings(&data["files"], "source_file"),
+        ["~/main.js", "~/chunks/lazy.js"]
+    );
+}
+
+#[tokio::test]
+async fn upload_skips_the_maps_that_no_error_can_use_and_counts_them() {
+    let server = MockServer::start().await;
+    mount_store(&server).await;
+    let dir = TempDir::new().expect("a temp dir");
+    write_pair(dir.path(), "app.js");
+    write_pair(dir.path(), "node_modules/lib/index.js");
+    write(dir.path(), "app.css.map", &map("app.css"));
+    write(dir.path(), "index.d.ts.map", &map("index.d.ts"));
+    write(
+        dir.path(),
+        "empty.js.map",
+        r#"{"version":3,"sources":[],"sections":[]}"#,
+    );
+    write(
+        dir.path(),
+        "webpack-1a.js.map",
+        r#"{"version":3,"sources":["webpack://_N_E/webpack/bootstrap","webpack://_N_E/webpack/runtime/chunk loaded"],"names":[],"mappings":"AAAA,ACAA"}"#,
+    );
+
+    let run = Cli::new()
+        .server(&server.uri())
+        .args(upload(dir.path(), &["--delete-after"]))
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(0), "{run:?}");
+    let data = &run.json()["data"];
+    assert_eq!(strings(&data["files"], "name"), ["~/app.js.map"]);
+    assert_eq!(
+        data["skipped"],
+        json!({"maps": 5, "node_modules": 1, "not_a_script": 2, "empty": 1, "bundler_runtime": 1})
+    );
+    assert!(run.stderr.contains("skipped 5 maps"), "{}", run.stderr);
+    // The web server must not serve a map that stays in the build.
+    for name in ["app.css.map", "index.d.ts.map", "empty.js.map", "webpack-1a.js.map"] {
+        assert!(!dir.path().join(name).exists(), "{name}");
+    }
+    assert!(dir.path().join("node_modules/lib/index.js.map").exists());
+}
+
+#[tokio::test]
+async fn a_relative_script_tag_does_not_hide_the_path_under_public() {
+    let dir = project();
+    write_pair(dir.path(), "public/spa/assets/index-3f.js");
+    write(
+        dir.path(),
+        "public/spa/index.html",
+        r#"<script type="module" src="./assets/index-3f.js"></script>"#,
+    );
+
+    let (data, _) = dry_run(dir.path(), &["public/spa"]).await;
+
+    assert_eq!(strings(&data["files"], "name"), ["~/spa/assets/index-3f.js.map"]);
+}
+
+#[tokio::test]
+async fn the_client_folder_of_sveltekit_and_astro_is_the_root_of_the_site() {
+    for (build, script, server) in [
+        ("build", "client/_app/immutable/entry/app.3f.js", "server/chunks/api.js"),
+        ("dist", "client/_astro/page.3f.js", "server/chunks/api.mjs"),
+    ] {
+        let dir = project();
+        write_pair(dir.path(), &format!("{build}/{script}"));
+        write_pair(dir.path(), &format!("{build}/{server}"));
+        let browser = format!("~/{}.map", script.trim_start_matches("client/"));
+
+        let (data, stderr) = dry_run(dir.path(), &[]).await;
+        let names = strings(&data["files"], "name");
+        assert!(names.contains(&browser), "{names:?}");
+        if cfg!(unix) {
+            let folder = fs::canonicalize(dir.path()).expect("a folder");
+            let node = format!("~{}/{build}/{server}.map", folder.display());
+            assert!(names.contains(&node), "{names:?}");
+            assert!(stderr.contains(&format!("'~/app/{build}/server/'")), "{stderr}");
+        }
+
+        let folder = Path::new(build).join(script);
+        let folder = folder.parent().expect("a folder").display().to_string();
+        let (data, _) = dry_run(dir.path(), &[&folder]).await;
+        assert_eq!(strings(&data["files"], "name"), [browser]);
+    }
+}
+
+#[tokio::test]
+async fn a_folder_with_only_maps_that_no_error_can_use_exits_40_and_tells_how_many() {
+    let dir = TempDir::new().expect("a temp dir");
+    write(dir.path(), "app.css.map", &map("app.css"));
+
+    let run = Cli::new().args(upload(dir.path(), &["--dry-run"])).run().await;
+
+    assert_eq!(run.code, Some(40), "{run:?}");
+    let error = &run.json()["errors"][0];
+    assert_eq!(error["code"], "no_source_maps");
+    assert!(
+        error["message"].as_str().is_some_and(|text| text.contains("1 map")),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_next_build_with_no_browser_map_names_the_option_of_next() {
+    let empty = project();
+    write_next(empty.path(), "");
+    write(empty.path(), ".next/static/chunks/a.js", "1");
+    let server_only = project();
+    write_next(server_only.path(), "");
+    write(server_only.path(), ".next/static/chunks/a.js", "1");
+    write_linked(server_only.path(), ".next/server/chunks/a.js", "b.js.map");
+
+    let none = Cli::new()
+        .cwd(empty.path())
+        .args(["sourcemaps", "upload", "--release", "1", "--dry-run", "--json"])
+        .run()
+        .await;
+    assert_eq!(none.code, Some(40), "{none:?}");
+    let error = &none.json()["errors"][0];
+    assert_eq!(error["code"], "no_source_maps");
+    assert!(
+        error["fix"]
+            .as_str()
+            .is_some_and(|text| text.contains("productionBrowserSourceMaps")),
+        "{error}"
+    );
+
+    if cfg!(unix) {
+        let (_, stderr) = dry_run(server_only.path(), &[]).await;
+        assert!(stderr.contains("productionBrowserSourceMaps"), "{stderr}");
+    }
+}
+
+#[tokio::test]
+async fn upload_with_no_build_folder_exits_40_and_names_the_folders() {
+    let dir = project();
+
+    let run = Cli::new()
+        .cwd(dir.path())
+        .args(["sourcemaps", "upload", "--release", "1", "--dry-run", "--json"])
+        .run()
+        .await;
+
+    assert_eq!(run.code, Some(40), "{run:?}");
+    let error = &run.json()["errors"][0];
+    assert_eq!(error["code"], "no_build_folder");
+    for folder in [".next", "dist", "public/build"] {
+        assert!(
+            error["message"].as_str().is_some_and(|text| text.contains(folder)),
+            "{error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_release_comes_from_the_flag_the_sdk_variable_or_the_ci_commit() {
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let dir = project();
+    write_pair(dir.path(), "dist/app.js");
+    let run = |args: &[&str], env: &[(&str, &str)]| {
+        let mut cli = Cli::new()
+            .cwd(dir.path())
+            .args(["sourcemaps", "upload", "--dry-run", "--json"])
+            .args(args.iter().copied());
+        for (key, value) in env {
+            cli = cli.env(key, value);
+        }
+        cli.run()
+    };
+
+    let flag = run(&["--release", "a"], &[("MOTHTRAP_RELEASE", "b")]).await.json();
+    let vite = run(&[], &[("VITE_MOTHTRAP_RELEASE", "c"), ("GITHUB_SHA", sha)])
+        .await
+        .json();
+    let ci = run(&[], &[("GITHUB_SHA", sha)]).await.json();
+    let none = run(&[], &[]).await;
+
+    assert_eq!(flag["data"]["release"]["version"], "a");
+    assert_eq!(flag["data"]["release_source"], "flag");
+    assert_eq!(vite["data"]["release"]["version"], "c");
+    assert_eq!(ci["data"]["release"]["version"], sha);
+    assert_eq!(ci["data"]["release_source"], "GITHUB_SHA");
+    assert_eq!(none.code, Some(2), "{none:?}");
+    assert_eq!(none.json()["errors"][0]["code"], "no_release");
 }
 
 // ---- sourcemaps list ----
