@@ -10,7 +10,7 @@
 | [Releases](https://github.com/amedina068/mothtrap-cli/releases) | The binaries and the installers |
 | [CHANGELOG.md](CHANGELOG.md) | The changes of each version |
 | [amedina068/mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) | The protocol of the SDKs and the server |
-| SDKs | [JavaScript](https://github.com/amedina068/mothtrap-js), [PHP](https://github.com/amedina068/mothtrap-php), [Laravel](https://github.com/amedina068/mothtrap-laravel), [Python](https://github.com/amedina068/mothtrap-python) |
+| SDKs | [JavaScript](https://github.com/amedina068/mothtrap-js), [PHP](https://github.com/amedina068/mothtrap-php), [Laravel](https://github.com/amedina068/mothtrap-laravel), [Python](https://github.com/amedina068/mothtrap-python), [Rust](https://github.com/amedina068/mothtrap-rust), [Go](https://github.com/amedina068/mothtrap-go) |
 
 The CLI needs Mothtrap server v0.7.0 or later. Some features need v0.8.0. The section [Server version](#server-version) lists them.
 
