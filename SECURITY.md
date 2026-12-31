@@ -23,7 +23,7 @@ One person maintains this project, so answers are not immediate. The maintainer 
 
 ## How the CLI protects the token
 
-- The CLI writes the token to the user config file with mode 600.
+- On Linux and macOS, the CLI writes the token to the user config file with mode 600.
 - The CLI does not follow a redirect, because a redirect can send the token to another host.
 - A token from `MOTHTRAP_TOKEN` goes to the URL of `.mothtrap.json` only if it is the URL of your last `auth login`. The [changelog](CHANGELOG.md) of version 0.3.0 has the rule.
-- The output shows a masked token. The full server key needs `--show-secret`.
+- `auth status` and `projects show` mask the token and the server key. `projects show` needs `--show-secret` for the full key. `mothtrap api` prints the answer of the server with no mask.
