@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/amedina068/mothtrap/security/advisories/new
+    about: Report a security problem in private.
+  - name: Question
+    url: https://github.com/amedina068/mothtrap/discussions/categories/q-a
+    about: Ask a question about Mothtrap, an SDK, the CLI or the protocol.
